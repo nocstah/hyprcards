@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-rc.37 — 2026-11-26
 
 - Pin Hyprflip to [`v0.3.0-rc.30`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.30)
   (`ace8e30980681a3346907a67ad12f90e5f64acaf`). Herdr's switches beside and

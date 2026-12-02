@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-rc.40 — 2026-12-03
 
 - Pin Hyprflip to [`v0.3.0-rc.32`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.32)
   (`7a0f20d259086e205f525f384ca9261bf7a53fa6`). Card shortcuts route to

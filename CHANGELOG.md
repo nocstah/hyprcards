@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-rc.39 — 2026-12-02
 
 - Re-architect as **Hyprcards**: extract the shared, host-agnostic Quickshell
   module (`hyprcards/`) built on Hyprflip, add a standalone Hyprland layer-shell

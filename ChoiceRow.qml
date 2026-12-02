@@ -52,7 +52,9 @@ Ui.CursorSurface {
         height: width
         sourceSize.width: width * 2
         sourceSize.height: height * 2
-        source: root.appIcon.startsWith("/") ? "file://" + root.appIcon : Quickshell.iconPath(root.appIcon || "application-x-executable", true)
+        source: !root.showIcon ? ""
+            : root.appIcon.startsWith("/") ? "file://" + root.appIcon.split("/").map(encodeURIComponent).join("/")
+            : Quickshell.iconPath(root.appIcon || "application-x-executable", true)
         fillMode: Image.PreserveAspectFit
         asynchronous: true
         Accessible.ignored: true
@@ -71,6 +73,7 @@ Ui.CursorSurface {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: root.activated()
         onPositionChanged: mouse => { if (!root.pointerGate || root.pointerGate.moved(root, mouse)) root.pointed() }
     }

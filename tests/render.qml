@@ -506,6 +506,7 @@ ShellRoot {
     }
     // Compile the real widget/popup too, without mapping a layer-shell surface.
     Cards.BarWidget { visible: false }
+    Loader { source: Qt.resolvedUrl("Cards/Panel.qml"); visible: false }
     Timer {
         id: capture
         interval: 500

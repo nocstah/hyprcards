@@ -93,6 +93,25 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertIn('git push origin HEAD:main', result.stdout)
         self.assertEqual(self.git('log', '-1', '--format=%b'), 'Co-Authored-By: Someone <s@example.invalid>')
 
+    def test_release_handles_stable_versions_and_refuses_duplicate_version(self):
+        self.assertEqual(self.tool('pin', 'v0.3.0-rc.27', '--commit', COMMIT, '--no-render').returncode, 0)
+        result = self.tool('release', '0.2.0', '--date', '2026-12-02')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('This is **OmaCards 0.2.0**', self.read('README.md'))
+        self.assertNotIn('0.2.0 preview', self.read('README.md'))
+        self.assertEqual(json.loads(self.read('manifest.json'))['version'], '0.2.0')
+        # Add another Unreleased entry and verify duplicate version is refused, then a patch release succeeds.
+        changelog = self.read('CHANGELOG.md').replace('# Changelog\n\n', '# Changelog\n\n## Unreleased\n\n- Polish.\n\n', 1)
+        (self.root / 'CHANGELOG.md').write_text(changelog)
+        self.git('commit', '--quiet', '-am', 'add entry')
+        dup = self.tool('release', '0.2.0', '--date', '2026-12-03')
+        self.assertEqual(dup.returncode, 1)
+        self.assertIn('already at 0.2.0', dup.stderr)
+        patch = self.tool('release', '0.2.1', '--date', '2026-12-03')
+        self.assertEqual(patch.returncode, 0, patch.stderr)
+        self.assertIn('This is **OmaCards 0.2.1**', self.read('README.md'))
+        self.assertEqual(json.loads(self.read('manifest.json'))['version'], '0.2.1')
+
     def test_a_dry_run_shows_the_change_and_makes_none(self):
         result = self.tool('pin', 'v0.3.0-rc.27', '--commit', COMMIT, '--no-render', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)

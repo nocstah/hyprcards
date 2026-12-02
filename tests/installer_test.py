@@ -12,7 +12,9 @@ spec.loader.exec_module(installer)
 
 class NewSetup(unittest.TestCase):
     def setUp(self):
-        self.home = Path(tempfile.mkdtemp(prefix='omacards-installer-'))
+        directory = tempfile.TemporaryDirectory(prefix='omacards-installer-')
+        self.addCleanup(directory.cleanup)
+        self.home = Path(directory.name)
         self.state = self.home / '.local/state/hyprflip'
 
     def test_nothing_recorded_is_a_new_setup(self):
@@ -38,7 +40,9 @@ class NewSetup(unittest.TestCase):
 
 class Arguments(unittest.TestCase):
     def source(self, bootstrap):
-        source = Path(tempfile.mkdtemp(prefix='omacards-source-'))
+        directory = tempfile.TemporaryDirectory(prefix='omacards-source-')
+        self.addCleanup(directory.cleanup)
+        source = Path(directory.name)
         (source / 'scripts').mkdir()
         (source / 'scripts/bootstrap.py').write_text(bootstrap)
         return source
@@ -54,6 +58,28 @@ class Arguments(unittest.TestCase):
     def test_a_bootstrap_without_them_is_not_asked(self):
         source = self.source("parser.add_argument('--json', action='store_true')\n")
         self.assertEqual(installer.bootstrap_arguments(source, True), ['--json'])
+
+
+class DownloadGuards(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix='omacards-download-')
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_refuses_regular_file_or_broken_symlink_at_source_path(self):
+        file_target = self.root / 'not-a-dir'
+        file_target.write_text('hello\n')
+        with self.assertRaisesRegex(RuntimeError, 'not a Hyprflip checkout'):
+            installer.download('0' * 40, file_target)
+        broken = self.root / 'broken-link'
+        broken.symlink_to(self.root / 'missing-target')
+        with self.assertRaisesRegex(RuntimeError, 'not a Hyprflip checkout'):
+            installer.download('0' * 40, broken)
+        non_empty = self.root / 'non-empty'
+        non_empty.mkdir()
+        (non_empty / 'file.txt').write_text('x')
+        with self.assertRaisesRegex(RuntimeError, 'not a Hyprflip checkout'):
+            installer.download('0' * 40, non_empty)
 
 
 if __name__ == '__main__':

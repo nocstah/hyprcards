@@ -12,6 +12,8 @@ FocusScope {
     signal closeRequested()
     readonly property var snapshotData: service ? service.snapshot : ({})
     readonly property var caps: snapshotData.capabilities || ({})
+    readonly property int maxPanes: caps.max_panes || 3
+    readonly property var durationMs: snapshotData.duration_ms
     readonly property var card: service ? service.currentCard : null
     readonly property bool busy: service ? service.busy : false
     readonly property var question: service ? service.question : null
@@ -36,7 +38,7 @@ FocusScope {
         const single = card.faces.find(f => f.panes.length === 1)
         return single ? single.index : -1
     }
-    readonly property string ungroupShortcut: ((snapshotData.shortcuts ? snapshotData.shortcuts.rows : []).find(r => r.id === "unpair") || {shortcut: ""}).shortcut
+    readonly property string ungroupShortcut: ((snapshotData.shortcuts && Array.isArray(snapshotData.shortcuts.rows) ? snapshotData.shortcuts.rows : []).find(r => r.id === "unpair") || {shortcut: ""}).shortcut
     property string filter: ""
     property int cursor: 0
     property int choiceCursor: 0
@@ -51,7 +53,8 @@ FocusScope {
     readonly property bool recordingShortcut: shortcutSettings.recording
     readonly property bool typing: recordingShortcut || search.activeFocus || nameInput.activeFocus || duration.activeFocus
     function stopRecording() { shortcutSettings.recording = false }
-    readonly property var savedRows: (snapshotData.saved || []).filter(row => (row.name + " " + row.description).toLowerCase().includes(filter.toLowerCase()))
+    readonly property string filterLower: filter.toLowerCase()
+    readonly property var savedRows: (snapshotData.saved || []).filter(row => ((row.name || "") + " " + (row.description || "")).toLowerCase().includes(filterLower))
     readonly property bool hasSavedCards: (snapshotData.saved || []).length > 0
     // OmaRelay's card templates for the space in Herdr (Service.templates), listed after the saved cards under one
     // search and one cursor. All of OmaRelay's text goes through Label, as plain text.
@@ -60,12 +63,13 @@ FocusScope {
     readonly property string tplCode: tplAnswer && typeof tplAnswer.spaceCode === "string" ? tplAnswer.spaceCode : ""
     // Absent with no answer, or with nothing to apply to.
     readonly property bool templatesShown: !!tplAnswer && (!!tplSpace || ["", "no_workspace", "herdr_unreachable", "unknown_workspace", "ambiguous_label"].indexOf(tplCode) < 0)
-    readonly property var templateRows: !tplSpace ? [] : tplAnswer.templates
+    readonly property var validTemplates: !tplSpace ? [] : (tplAnswer.templates || [])
         .filter(t => !!t && !t.bad && typeof t.name === "string" && Array.isArray(t.faces) && t.faces.every(f => Array.isArray(f))
                 && service.templateArgsValid(t.id, t.token, tplSpace.id))
-        .filter(t => (t.name + " " + t.faces.map(f => f.join(" ")).join(" ") + " " + (t.description || "") + " template").toLowerCase().includes(filter.toLowerCase()))
+    readonly property var templateRows: !filterLower ? validTemplates
+        : validTemplates.filter(t => (t.name + " " + t.faces.map(f => f.join(" ")).join(" ") + " " + (t.description || "") + " template").toLowerCase().includes(filterLower))
     readonly property var libraryRows: savedRows.map(r => ({kind: "saved", row: r})).concat(templateRows.map(t => ({kind: "template", row: t})))
-    readonly property bool hasLibrary: hasSavedCards || (!!tplSpace && tplAnswer.templates.some(t => !!t && !t.bad))
+    readonly property bool hasLibrary: hasSavedCards || validTemplates.length > 0
     // {id, token, name, spaceId, spaceLabel, here} while Replace waits for an answer.
     property var templateConfirm: null
     readonly property var templateApplying: service ? service.templateApplying : null
@@ -74,7 +78,7 @@ FocusScope {
         if (!templatesShown) return ""
         if (templateApplying) return "Applying “" + templateApplying.name + "” to " + templateApplying.label + "…"
         if (tplSpace) {
-            const label = tplSpace.label
+            const label = tplSpace.label || tplSpace.id
             if (tplSpace.live === true)
                 return service.context && tplSpace.workspace === service.context.workspace ? ""
                     : label + " is open in Herdr away from this workspace. A template you pick applies to its card there."
@@ -101,7 +105,7 @@ FocusScope {
     // Replacing a space's card has no undo, so it asks once, with Keep card focused.
     function askTemplate(t) {
         if (!service || templateApplying || !tplSpace || !t) return
-        templateConfirm = {id: t.id, token: t.token, name: t.name, spaceId: tplSpace.id, spaceLabel: tplSpace.label,
+        templateConfirm = {id: t.id, token: t.token, name: t.name, spaceId: tplSpace.id, spaceLabel: tplSpace.label || tplSpace.id,
                            here: tplSpace.live === true && tplSpace.workspace !== null && !!service.context && tplSpace.workspace === service.context.workspace}
         Qt.callLater(() => keepTemplate.forceActiveFocus())
     }
@@ -125,8 +129,13 @@ FocusScope {
         return (operation && titles[operation.action]) || "Working on your card…"
     }
     function focusEntry() {
+        if (recordingShortcut) return
         if (question && question.mode === "input") { nameInput.forceActiveFocus(); return }
-        if (question) { choices.forceActiveFocus(); return }
+        if (question) {
+            const row = choiceRepeater.count > 0 ? choiceRepeater.itemAt(Math.max(0, Math.min(choiceCursor, choiceRepeater.count - 1))) : null
+            ;(row || choices).forceActiveFocus()
+            return
+        }
         // Back from an edit that closed the panel: return to the control used.
         if (service && service.resumed && restoreFocus()) return
         if (page === "cards" && pageVisible && search.visible) search.forceActiveFocus()
@@ -180,10 +189,10 @@ FocusScope {
     }
     // The helper names faces (Front, Back, Face 3, Face 4); older helpers only send two.
     function faceName(index) {
-        const face = card && card.faces[index]
+        const face = card && card.faces ? card.faces[index] : null
         return face && face.name ? face.name : index === 0 ? "Front" : index === 1 ? "Back" : "Face " + (index + 1)
     }
-    function nextFace(index) { return card ? (index + 1) % card.faces.length : 0 }
+    function nextFace(index) { return card && card.faces && card.faces.length ? (index + 1) % card.faces.length : 0 }
     readonly property bool manyFaces: !!card && card.faces.length > 2
     // The program that manages the card (Hyprflip 0.3.0-rc.27 card_owner), such as OmaRelay, or "".
     readonly property string owner: !!card && typeof card.owner === "string" ? card.owner : ""
@@ -223,7 +232,7 @@ FocusScope {
         return found
     }
     function focusKey(item) {
-        for (const name of ["accessibleName", "title", "label", "text"])
+        for (const name of ["accessibleName", "title", "label", "text", "objectName"])
             if (item[name] !== undefined && item[name] !== "") return name + ":" + item[name]
         return ""
     }
@@ -289,14 +298,18 @@ FocusScope {
     function showItem(item) {
         if (!item) return
         let ancestor = item
-        while (ancestor && ancestor !== root) ancestor = ancestor.parent
+        while (ancestor && ancestor !== column) ancestor = ancestor.parent
         if (!ancestor) return
+        const maxY = Math.max(0, scroller.contentHeight - scroller.height)
         const y = item.mapToItem(column, 0, 0).y
-        if (y < scroller.contentY) scroller.contentY = y
-        else if (y + item.height > scroller.contentY + scroller.height) scroller.contentY = y + item.height - scroller.height
+        if (y < scroller.contentY) scroller.contentY = Math.max(0, Math.min(maxY, y))
+        else if (y + item.height > scroller.contentY + scroller.height) scroller.contentY = Math.max(0, Math.min(maxY, y + item.height - scroller.height))
     }
     onChoiceCursorChanged: showItem(choiceRepeater.itemAt(choiceCursor))
     onCursorChanged: showItem(libraryRow(cursor))
+    onLibraryRowsChanged: if (libraryRows && (cursor < 0 || cursor >= libraryRows.length)) cursor = Math.max(0, libraryRows.length - 1)
+    onDurationMsChanged: if (!duration.activeFocus) duration.text = String(durationMs === undefined ? 420 : durationMs)
+    onAdvancedChanged: if (advanced) duration.text = String(durationMs === undefined ? 420 : durationMs)
     // A new answer (a reopen, or an apply that ended) ends a confirmation it was not given for. An answer that brings
     // the search field takes focus only from the key catcher, never from a control the person moved to.
     onTplAnswerChanged: {
@@ -305,7 +318,7 @@ FocusScope {
             templateConfirm = null
             if (inConfirm) Qt.callLater(() => search.visible ? search.forceActiveFocus() : root.focusEntry())
         }
-        if (cursor >= libraryRows.length) cursor = Math.max(0, libraryRows.length - 1)
+        if (libraryRows && (cursor < 0 || cursor >= libraryRows.length)) cursor = Math.max(0, libraryRows.length - 1)
         Qt.callLater(() => { if (root.Window.activeFocusItem === keys && search.visible && root.page === "cards" && root.pageVisible) root.focusEntry() })
     }
     onConfirmUngroupChanged: if (confirmUngroup) Qt.callLater(() => keepCard.forceActiveFocus())
@@ -326,6 +339,7 @@ FocusScope {
     }
     Connections {
         target: root.service
+        function onFreshOpen() { root.filter = ""; root.cursor = 0; root.ungroupKey = ""; root.templateConfirm = null }
         function onQuestionChanged() {
             root.choiceCursor = 0
             nameInput.text = ""
@@ -396,14 +410,14 @@ FocusScope {
                         visible: text.length > 0
                     }
                     // Only card operations can be cancelled; an install runs to the end.
-                    Action { text: "Cancel"; visible: root.service && !root.service.installing; enabled: root.service && !root.service.cancelled; onClicked: root.service.cancel() }
+                    Action { text: "Cancel"; visible: !!root.service && !root.service.installing; enabled: !!root.service && !root.service.cancelled; onClicked: root.service.cancel() }
                 }
                 // Installer progress: one row per step. A failed install keeps its
                 // steps for the fix; a finished one says so in the notice instead.
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Style.space(6)
-                    visible: root.service && root.service.installSteps.length > 0 && (root.service.installing || !root.service.installOk)
+                    visible: !!root.service && root.service.installSteps.length > 0 && (root.service.installing || !root.service.installOk)
                     Repeater {
                         model: root.service ? root.service.installSteps : []
                         delegate: RowLayout {
@@ -438,7 +452,7 @@ FocusScope {
                                     activeFocusOnTab: true
                                     wrapMode: TextEdit.WrapAnywhere
                                     color: Commons.Color.popups.text
-                                    font.family: "monospace"
+                                    font.family: Style.fontFamily
                                     font.pixelSize: Style.font.bodySmall
                                     Accessible.role: Accessible.EditableText
                                     Accessible.readOnly: true
@@ -454,7 +468,7 @@ FocusScope {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Style.space(8)
-                    visible: !root.busy && root.service && root.service.missingPackages.length > 0
+                    visible: !root.busy && !!root.service && root.service.missingPackages.length > 0
                     Label {
                         Layout.fillWidth: true
                         text: root.service && root.service.awaitingPackages
@@ -469,12 +483,12 @@ FocusScope {
                     }
                 }
                 RowLayout {
-                    visible: !root.busy && !root.snapshotData.available && root.service && root.service.hyprflipState !== "ready"
+                    visible: !root.busy && !root.snapshotData.available && !!root.service && root.service.hyprflipState !== "ready"
                     Action {
                         objectName: "installHyprflip"
                         text: !root.service ? "" : root.service.hyprflipState === "outdated" ? "Update Hyprflip"
                             : root.service.hyprflipState === "unloaded" ? "Reinstall Hyprflip" : "Install Hyprflip"
-                        enabled: root.service && !root.service.refreshing
+                        enabled: !!root.service && !root.service.refreshing
                         onClicked: root.service.installHyprflip()
                     }
                 }
@@ -482,7 +496,7 @@ FocusScope {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: Style.space(8)
-                    visible: !root.busy && root.snapshotData.available && root.service && root.service.hyprflipState === "outdated" && !root.service.failed && root.page === "cards"
+                    visible: !root.busy && !!root.snapshotData.available && !!root.service && root.service.hyprflipState === "outdated" && !root.service.failed && root.page === "cards"
                     Label { Layout.fillWidth: true; text: "A newer Hyprflip is paired with this OmaCards."; wrapMode: Text.WordWrap }
                     Action { text: "Update Hyprflip"; onClicked: root.service.installHyprflip() }
                 }
@@ -492,7 +506,7 @@ FocusScope {
                     objectName: "navigationOffer"
                     Layout.fillWidth: true
                     spacing: Style.space(6)
-                    visible: !root.busy && root.snapshotData.available && root.service && root.service.hyprflipState === "ready" && !root.service.failed
+                    visible: !root.busy && !!root.snapshotData.available && !!root.service && root.service.hyprflipState === "ready" && !root.service.failed
                              && root.page === "cards" && root.question === null && root.caps.navigation === true
                              && root.snapshotData.navigation === "off" && !root.snapshotData.navigation_choice
                     Label { Layout.fillWidth: true; text: "Move whole cards with Omarchy’s keys?"; font.bold: true; wrapMode: Text.WordWrap }
@@ -529,7 +543,7 @@ FocusScope {
                         implicitHeight: choiceList.implicitHeight
                         visible: root.question !== null && root.question.mode === "select"
                         Keys.onUpPressed: { root.choiceCursor = Math.max(0, root.choiceCursor - 1); const row = choiceRepeater.itemAt(root.choiceCursor); if (row) row.forceActiveFocus() }
-                        Keys.onDownPressed: { root.choiceCursor = Math.min(choiceRepeater.count - 1, root.choiceCursor + 1); const row = choiceRepeater.itemAt(root.choiceCursor); if (row) row.forceActiveFocus() }
+                        Keys.onDownPressed: { root.choiceCursor = Math.max(0, Math.min(choiceRepeater.count - 1, root.choiceCursor + 1)); const row = choiceRepeater.itemAt(root.choiceCursor); if (row) row.forceActiveFocus() }
                         Keys.onReturnPressed: if (root.question && root.question.choices[root.choiceCursor]) root.service.reply(root.question.choices[root.choiceCursor].value)
                         Keys.onEnterPressed: if (root.question && root.question.choices[root.choiceCursor]) root.service.reply(root.question.choices[root.choiceCursor].value)
                         Column {
@@ -559,11 +573,11 @@ FocusScope {
                 }
 
                 ColumnLayout {
-                    visible: root.pageVisible && root.snapshotData.available && root.page === "cards"
+                    visible: root.pageVisible && !!root.snapshotData.available && root.page === "cards"
                     Layout.fillWidth: true
                     spacing: Style.space(10)
                     ColumnLayout {
-                        visible: root.service && (root.service.cardsHere.length > 1 || (!root.card && root.service.cardsHere.length > 0))
+                        visible: !!root.service && (root.service.cardsHere.length > 1 || (!root.card && root.service.cardsHere.length > 0))
                         Layout.fillWidth: true
                         Label { text: "Open cards on this workspace"; font.pixelSize: Style.font.bodySmall }
                         Repeater {
@@ -574,7 +588,7 @@ FocusScope {
                                 title: modelData.name
                                 detail: (typeof modelData.owner === "string" && modelData.owner ? "Managed by " + modelData.owner + " · " : "") + "Select to flip or edit"
                                 checkable: true
-                                selected: root.card && modelData.key === root.card.key
+                                selected: !!root.card && modelData.key === root.card.key
                                 pointerGate: gate
                                 onActivated: root.service.selectedKey = modelData.key
                             }
@@ -592,7 +606,7 @@ FocusScope {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 spacing: Style.space(6)
-                                Label { text: root.faceName(modelData.index); Layout.preferredWidth: Style.space(48); font.bold: !!root.card && root.card.active === modelData.index && !root.card.covered }
+                                Label { text: root.faceName(modelData.index); Layout.minimumWidth: Style.space(48); Layout.maximumWidth: Style.space(120); font.bold: !!root.card && root.card.active === modelData.index && !root.card.covered }
                                 Label { text: modelData.panes.map(p => p.label).join(" · "); Layout.fillWidth: true }
                                 Label { text: "Showing"; visible: root.faceShown(modelData.index); color: Commons.Color.accent; font.pixelSize: Style.font.bodySmall }
                             }
@@ -602,26 +616,26 @@ FocusScope {
                             spacing: Style.space(6)
                             Action {
                                 text: "Flip"
-                                enabled: root.card && !root.card.unfolded
+                                enabled: !!root.card && !root.card.unfolded
                                 tooltipText: !root.card ? "" : root.card.unfolded ? "Fold the card first" : root.card.faces.length > 2 ? "Turn to " + root.faceName(root.nextFace(root.card.active)) : ""
                                 onClicked: root.service.cardAction("flip")
                             }
                             // A card left with one face of its own (under a cover) would only set the cover beside it.
                             Action {
                                 text: root.card && root.card.unfolded ? "Fold" : "Unfold"
-                                visible: root.card && root.card.kind === "container"
+                                visible: !!root.card && root.card.kind === "container"
                                 enabled: !(root.card && !root.card.unfolded && root.card.faces.length < 2)
                                 tooltipText: root.card && !root.card.unfolded && root.card.faces.length < 2 ? "This card has one face of its own" : ""
                                 onClicked: root.service.cardAction("unfold")
                             }
                             Action { text: root.card && root.card.floating ? "Tile card" : "Float card"; visible: !!root.caps.floating; enabled: !(root.card && root.card.fullscreen); tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first" : ""; onClicked: root.service.cardAction("floating") }
-                            Action { text: root.card && root.card.fullscreen ? "Leave fullscreen" : "Fullscreen"; visible: !!root.caps.fullscreen && root.card && root.card.native === true; tooltipText: "Fill the screen with the whole card · Apps keep their toolbars" + (root.ownerNote("fullscreen") && !(root.card && root.card.fullscreen) ? " · " + root.ownerNote("fullscreen") : ""); onClicked: root.service.cardAction("fullscreen") }
-                            Action { text: "Edit"; visible: root.card && root.card.kind === "container"; onClicked: root.service.page = "edit" }
-                            Action { text: "Save…"; visible: root.card && root.card.kind === "container"; onClicked: root.edit("save", root.card.active, null) }
+                            Action { text: root.card && root.card.fullscreen ? "Leave fullscreen" : "Fullscreen"; visible: !!root.caps.fullscreen && !!root.card && root.card.native === true; tooltipText: "Fill the screen with the whole card · Apps keep their toolbars" + (root.ownerNote("fullscreen") && !(root.card && root.card.fullscreen) ? " · " + root.ownerNote("fullscreen") : ""); onClicked: root.service.cardAction("fullscreen") }
+                            Action { text: "Edit"; visible: !!root.card && root.card.kind === "container"; onClicked: root.service.page = "edit" }
+                            Action { text: "Save…"; visible: !!root.card && root.card.kind === "container"; onClicked: root.edit("save", root.card.active, null) }
                         }
-                        Label { text: "Ungroup this pair, then choose Create a new card to enable editing and saved arrangements."; visible: root.card && root.card.kind === "pair"; Layout.fillWidth: true }
+                        Label { text: "Ungroup this pair, then choose Create a new card to enable editing and saved arrangements."; visible: !!root.card && root.card.kind === "pair"; Layout.fillWidth: true }
                     }
-                    Ui.PanelSeparator { Layout.fillWidth: true; visible: root.card !== null || (root.service && root.service.cardsHere.length > 0) }
+                    Ui.PanelSeparator { Layout.fillWidth: true; visible: root.card !== null || (!!root.service && root.service.cardsHere.length > 0) }
                     ColumnLayout {
                         id: savedLibrary
                         Layout.fillWidth: true
@@ -640,7 +654,7 @@ FocusScope {
                             onTextEdited: { root.filter = text; root.cursor = 0 }
                             Keys.onUpPressed: root.cursor = Math.max(0, root.cursor - 1)
                             // One cursor walks the saved cards, then the templates.
-                            Keys.onDownPressed: root.cursor = Math.min(root.libraryRows.length - 1, root.cursor + 1)
+                            Keys.onDownPressed: root.cursor = Math.max(0, Math.min(root.libraryRows.length - 1, root.cursor + 1))
                             // Escape clears a search before it closes anything.
                             Keys.onEscapePressed: event => { if (text.length > 0) { root.filter = ""; root.cursor = 0 } else event.accepted = false }
                             onAccepted: {
@@ -664,7 +678,7 @@ FocusScope {
                                     ChoiceRow {
                                         Layout.fillWidth: true
                                         title: modelData.name
-                                        detail: modelData.detail + "\n" + modelData.description
+                                        detail: [modelData.detail, modelData.description].filter(Boolean).join("\n")
                                         selected: search.activeFocus && root.cursor === index
                                         pointerGate: gate
                                         onPointed: if (search.activeFocus) root.cursor = index
@@ -816,7 +830,7 @@ FocusScope {
                     }
                     Ui.PanelSeparator { Layout.fillWidth: true }
                     Label {
-                        text: (root.snapshotData.shortcuts ? root.snapshotData.shortcuts.rows : []).filter(r => r.id === "edit" || r.id === "library").map(r => r.label + ": " + r.shortcut).join("\n")
+                        text: (root.snapshotData.shortcuts && Array.isArray(root.snapshotData.shortcuts.rows) ? root.snapshotData.shortcuts.rows : []).filter(r => r.id === "edit" || r.id === "library").map(r => r.label + ": " + r.shortcut).join("\n")
                         visible: text.length > 0
                         Layout.fillWidth: true
                         font.pixelSize: Style.font.bodySmall
@@ -824,7 +838,7 @@ FocusScope {
                 }
 
                 ColumnLayout {
-                    visible: root.pageVisible && root.page === "settings"
+                    visible: root.pageVisible && !!root.snapshotData.available && root.page === "settings"
                     Layout.fillWidth: true
                     spacing: Style.space(8)
                     // Hyprflip 0.3.0-rc.26 and later say whether what runs is what its install put in place: a core
@@ -843,7 +857,6 @@ FocusScope {
                             objectName: "installDriftDetail"
                             text: [installDrift.otherCore ? "The running core is not the installed one" : "",
                                    installDrift.changed.length ? "Changed: " + installDrift.changed.join(", ") : ""].filter(s => s).join(" · ")
-                            color: Commons.Color.muted
                             font.pixelSize: Style.font.bodySmall
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
@@ -893,7 +906,7 @@ FocusScope {
                         Accessible.role: Accessible.Grouping
                         Accessible.name: accessibleName
                         Accessible.description: "Left and right choose, Enter applies"
-                        onChanged: value => root.service.run("appearance", {style: value})
+                        onChanged: value => { if (value !== appearanceGroup.value) root.service.run("appearance", {style: value}) }
                     }
                     Label {
                         text: (appearanceGroup.options.find(o => o.value === appearanceGroup.value) || {detail: ""}).detail
@@ -915,7 +928,7 @@ FocusScope {
                         Accessible.role: Accessible.Grouping
                         Accessible.name: accessibleName
                         Accessible.description: "Left and right choose, Enter applies"
-                        onChanged: value => root.service.run("spacing", {gap: Number(value)})
+                        onChanged: value => { if (value !== spacingGroup.value) root.service.run("spacing", {gap: Number(value)}) }
                     }
                     Label {
                         text: (spacingGroup.options.find(o => String(o.value) === spacingGroup.value) || {detail: ""}).detail
@@ -934,7 +947,7 @@ FocusScope {
                         Accessible.role: Accessible.Grouping
                         Accessible.name: accessibleName
                         Accessible.description: "Left and right choose, Enter applies"
-                        onChanged: value => root.service.run("divider", {width: Number(value)})
+                        onChanged: value => { if (value !== dividerGroup.value) root.service.run("divider", {width: Number(value)}) }
                     }
                     Label {
                         visible: dividerGroup.visible
@@ -969,7 +982,7 @@ FocusScope {
                         label: "Card keys beside a card"
                         description: "From a window in no card, such as a terminal, flip, faces, unfold and peek act on the one card on that workspace"
                         // On unless Hyprflip says otherwise; it is the core's default.
-                    checked: root.snapshotData.nearby_card !== false
+                        checked: root.snapshotData.nearby_card !== false
                         foreground: Commons.Color.popups.text
                         Accessible.role: Accessible.CheckBox
                         Accessible.checkable: true
@@ -1010,7 +1023,7 @@ FocusScope {
                 ShortcutsContent {
                     id: shortcutSettings
                     objectName: "shortcutSettings"
-                    visible: root.pageVisible && root.page === "shortcuts"
+                    visible: root.pageVisible && !!root.snapshotData.available && root.page === "shortcuts"
                     Layout.fillWidth: true
                     service: root.service
                     pointerGate: gate
@@ -1018,7 +1031,7 @@ FocusScope {
                 }
 
                 ColumnLayout {
-                    visible: root.pageVisible && root.page === "edit" && root.card !== null
+                    visible: root.pageVisible && !!root.snapshotData.available && root.page === "edit" && root.card !== null
                     Layout.fillWidth: true
                     spacing: Style.space(12)
                     Label { text: root.card ? root.card.name : ""; font.bold: true; Layout.fillWidth: true }
@@ -1026,7 +1039,6 @@ FocusScope {
                         objectName: "ownerNote"
                         visible: root.owner !== ""
                         text: root.owner ? "Managed by " + root.owner + "." + (root.ownerNote("edit") ? " " + root.ownerNote("edit") : "") : ""
-                        color: Commons.Color.muted
                         font.pixelSize: Style.font.bodySmall
                         Layout.fillWidth: true
                         Layout.topMargin: -Style.space(8)
@@ -1040,8 +1052,8 @@ FocusScope {
                             // The face edits apply to. A covered card's active face counts: Hyprflip turns to
                             // it before an edit. The cues that tell what is on screen (border, Showing, Show)
                             // read root.faceShown, which is false for every own face while the cover shows.
-                            readonly property bool showing: root.card && (root.card.active === modelData.index || root.card.unfolded)
-                            readonly property bool full: modelData.panes.length >= root.caps.max_panes
+                            readonly property bool showing: !!root.card && (root.card.active === modelData.index || root.card.unfolded)
+                            readonly property bool full: modelData.panes.length >= root.maxPanes
                             Layout.fillWidth: true
                             spacing: Style.space(5)
                             Ui.PanelSeparator { Layout.fillWidth: true }
@@ -1053,7 +1065,8 @@ FocusScope {
                                     Layout.preferredWidth: Style.space(28)
                                     Layout.preferredHeight: Style.space(20)
                                     Accessible.role: Accessible.StaticText
-                                    Accessible.name: face.modelData.panes.length + " apps " + (face.modelData.axis === "vertical" ? "stacked" : "beside each other")
+                                    Accessible.name: face.modelData.panes.length === 1 ? "1 app"
+                                        : face.modelData.panes.length + " apps " + (face.modelData.axis === "vertical" ? "stacked" : "beside each other")
                                     Repeater {
                                         model: face.modelData.panes.length
                                         Rectangle {
@@ -1071,7 +1084,7 @@ FocusScope {
                                         }
                                     }
                                 }
-                                Label { text: face.modelData.panes.length + " / " + (root.caps.max_panes || 3) + " apps" }
+                                Label { text: face.modelData.panes.length + " / " + root.maxPanes + " apps" }
                                 Label { text: "Showing"; visible: root.faceShown(face.modelData.index); color: Commons.Color.accent }
                             }
                             Repeater {
@@ -1084,7 +1097,7 @@ FocusScope {
                                     readonly property bool open: face.showing && chosen
                                     readonly property string appName: modelData.label
                                     readonly property int otherFace: root.nextFace(face.modelData.index)
-                                    readonly property bool otherFull: !!root.card && root.card.faces[otherFace].panes.length >= root.caps.max_panes
+                                    readonly property bool otherFull: !!root.card && !!root.card.faces[otherFace] && root.card.faces[otherFace].panes.length >= root.maxPanes
                                     Layout.fillWidth: true
                                     spacing: Style.space(4)
                                     ChoiceRow {
@@ -1206,14 +1219,14 @@ FocusScope {
                         Layout.fillWidth: true
                         spacing: Style.space(6)
                         // A cover (Herdr, say) takes one of the card's faces, shown or not; Hyprflip 0.3.0-rc.26 says has_cover.
-                        Action { objectName: "addFace"; text: "Add as new face…"; visible: root.card && root.card.kind === "container" && root.card.faces.length + (root.card.has_cover ? 1 : 0) < (root.caps.faces || 2); enabled: !(root.card && root.card.fullscreen); tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first" : root.card ? "Becomes " + root.faceName(root.card.faces.length) + " · Choose an open app" : ""; onClicked: root.edit("add_face", root.card.active, null) }
+                        Action { objectName: "addFace"; text: "Add as new face…"; visible: !!root.card && root.card.kind === "container" && root.card.faces.length + (root.card.has_cover ? 1 : 0) < (root.caps.faces || 2); enabled: !(root.card && root.card.fullscreen); tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first" : root.card ? "Becomes " + root.faceName(root.card.faces.length) + " · Choose an open app" : ""; onClicked: root.edit("add_face", root.card.active, null) }
                         Action { text: "Save as…"; onClicked: root.edit("save", root.card.active, null) }
                         Action { text: "Manage saved…"; onClicked: root.edit("manage", root.card.active, null) }
-                        Action { text: "Reopen missing apps"; visible: !!root.caps.repair && root.card && root.card.saved_names.length > 0; enabled: !(root.card && root.card.fullscreen); tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first" : ""; onClicked: root.edit("repair", root.card.active, null) }
+                        Action { text: "Reopen missing apps"; visible: !!root.caps.repair && !!root.card && root.card.saved_names.length > 0; enabled: !(root.card && root.card.fullscreen); tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first" : ""; onClicked: root.edit("repair", root.card.active, null) }
                         Action {
                             id: ungroupButton
                             text: "Ungroup card…"
-                            visible: root.card && root.card.kind === "container" && !root.confirmUngroup
+                            visible: !!root.card && root.card.kind === "container" && !root.confirmUngroup
                             enabled: !(root.card && root.card.fullscreen) && root.ungroupFace >= 0
                             tooltipText: root.card && root.card.fullscreen ? "Leave fullscreen first"
                                 : root.ungroupFace < 0 ? "Every side has several apps. Remove apps until a side has one" + (root.ungroupShortcut ? ", or press " + root.ungroupShortcut + " in the card" : "")
@@ -1253,7 +1266,7 @@ FocusScope {
                 }
 
                 ColumnLayout {
-                    visible: root.pageVisible && root.snapshotData.available && root.page === "motion"
+                    visible: root.pageVisible && !!root.snapshotData.available && root.page === "motion"
                     Layout.fillWidth: true
                     spacing: Style.space(8)
                     Label { text: "Choose a transition. Preview turns the card over and back without changing your preference."; Layout.fillWidth: true }
@@ -1271,13 +1284,13 @@ FocusScope {
                                 checkable: true
                                 selected: root.snapshotData.transition === modelData.value
                                 pointerGate: gate
-                                onActivated: root.service.run("transition", {mode: modelData.value})
+                                onActivated: if (root.snapshotData.transition !== modelData.value) root.service.run("transition", {mode: modelData.value})
                             }
                             Action {
                                 text: "Preview"
                                 accessibleName: "Preview " + modelData.label
                                 visible: modelData.value !== "instant"
-                                enabled: root.card && !root.card.unfolded && root.snapshotData.motion_enabled !== false
+                                enabled: !!root.card && !root.card.unfolded && root.snapshotData.motion_enabled !== false
                                 tooltipText: !root.card ? "Select a card to preview on" : root.card.unfolded ? "Fold the card first"
                                     : root.snapshotData.motion_enabled === false ? "Animations are off" : "Turn the card over and back"
                                 onClicked: root.service.cardAction("preview", {mode: modelData.value})
@@ -1294,7 +1307,7 @@ FocusScope {
                         Accessible.role: Accessible.Grouping
                         Accessible.name: accessibleName
                         Accessible.description: "Left and right choose, Enter applies"
-                        onChanged: value => root.service.run("duration", {duration_ms: Number(value)})
+                        onChanged: value => { if (value !== speedGroup.value) root.service.run("duration", {duration_ms: Number(value)}) }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -1312,7 +1325,7 @@ FocusScope {
                         KeyField {
                             id: duration
                             Layout.fillWidth: true
-                            text: String(root.snapshotData.duration_ms === undefined ? 420 : root.snapshotData.duration_ms)
+                            Component.onCompleted: text = String(root.durationMs === undefined ? 420 : root.durationMs)
                             validator: IntValidator { bottom: 0; top: 2000 }
                             inputMethodHints: Qt.ImhDigitsOnly
                             Accessible.name: "Transition duration in milliseconds, 0 to 2000"

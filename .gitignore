@@ -2,5 +2,6 @@ __pycache__/
 *.pyc
 tests/*-result.log
 .impeccable/review/
+.impeccable/critique/
 tests/shortcut-native.log
 tests/navigation-native.log

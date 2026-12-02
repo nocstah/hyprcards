@@ -43,7 +43,7 @@ def git(*arguments, cwd=None):
 
 def download(pin, source):
     if not (source / '.git').is_dir():
-        if source.exists() and any(source.iterdir()):
+        if (source.exists() or source.is_symlink()) and (not source.is_dir() or any(source.iterdir())):
             raise RuntimeError(f'{source} exists and is not a Hyprflip checkout; move it aside and try again')
         source.parent.mkdir(parents=True, exist_ok=True)
         git('clone', '--no-checkout', '--quiet', REPOSITORY, str(source))
@@ -96,7 +96,12 @@ def main():
     arguments = bootstrap_arguments(source, new)
     if '--navigation' in arguments:
         emit(event='navigation', enabled=True)
-    return subprocess.run([sys.executable, 'scripts/bootstrap.py', *arguments], cwd=source).returncode
+    try:
+        return subprocess.run([sys.executable, 'scripts/bootstrap.py', *arguments], cwd=source).returncode
+    except OSError as error:
+        emit(event='step', id='bootstrap', title='Run Hyprflip bootstrap', status='failed', detail=str(error))
+        emit(event='done', ok=False)
+        return 1
 
 
 if __name__ == '__main__':

@@ -13,7 +13,8 @@ tests/pin_check.py, tests/installer_test.py and tests/render.py (about half a mi
 commits "Pin Hyprflip to <version>".
 
 release turns Unreleased into the version's heading, names the version in README.md and manifest.json, checks
-the pin and the plugin (omarchy plugin validate, when it is there), and commits "Release OmaCards <version>".
+the pin, installer, behavioral tests and the plugin (omarchy plugin validate, when it is there), and commits
+"Release OmaCards <version>".
 
 Both refuse while tracked files have changes, and push nothing. --dry-run prints what would change. --trailer
 adds a trailer to the commit, such as "Co-Authored-By: Name <address>"; repeat it for more.
@@ -87,13 +88,17 @@ def tag_commit(tag, given):
 
 def pin_edits(version, commit, note, minimum):
     service, readme = read('Service.qml'), read('README.md')
-    old = re.search(r'hyprflipPin: "([0-9a-f]{40})"', service).group(1)
+    pin_match = re.search(r'hyprflipPin: "([0-9a-f]{40})"', service)
+    min_match = re.search(r'hyprflipMinimum: "([^"]+)"', service)
+    if not pin_match or not min_match:
+        raise Refused('Service.qml does not declare hyprflipPin and hyprflipMinimum')
+    old = pin_match.group(1)
     tested = re.search(r'and was tested with Hyprflip (\S+)\.\n', readme)
     if not tested:
         raise Refused('README.md does not say which Hyprflip it was tested with')
     if old == commit:
         raise Refused(f'OmaCards pins {commit} already')
-    current = re.search(r'hyprflipMinimum: "([^"]+)"', service).group(1)
+    current = min_match.group(1)
     service = service.replace(old, commit)
     readme = readme.replace(old, commit).replace(tested.group(0), f'and was tested with Hyprflip {version}.\n')
     if minimum and minimum != current:
@@ -117,14 +122,20 @@ def pin_edits(version, commit, note, minimum):
     return edits
 
 
+def readme_version_line(version):
+    return f'This is the **{version} preview**' if '-rc.' in version else f'This is **OmaCards {version}**'
+
+
 def release_edits(version, date):
     changelog, readme, manifest = read('CHANGELOG.md'), read('README.md'), read('manifest.json')
     section = re.search(r'^## Unreleased\n(.*?)(?=^## |\Z)', changelog, re.M | re.S)
     if not section or not re.search(r'^- ', section.group(1), re.M):
         raise Refused('CHANGELOG.md has no "## Unreleased" section with entries')
     previous = json.loads(manifest)['version']
+    if version == previous:
+        raise Refused(f'OmaCards is already at {version}')
     return {'CHANGELOG.md': once(changelog, '## Unreleased\n', f'## {version} — {date}\n', 'CHANGELOG.md'),
-            'README.md': once(readme, f'This is the **{previous} preview**', f'This is the **{version} preview**', 'README.md'),
+            'README.md': once(readme, readme_version_line(previous), readme_version_line(version), 'README.md'),
             'manifest.json': once(manifest, f'"version": "{previous}"', f'"version": "{version}"', 'manifest.json')}
 
 
@@ -184,7 +195,8 @@ def main():
             if not RELEASE.fullmatch(version) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', args.date):
                 raise Refused('give a version such as 0.2.0-rc.32 and a date such as 2026-11-18')
             validate = [['omarchy', 'plugin', 'validate', '.']] if shutil.which('omarchy') else []
-            done = apply(release_edits(version, args.date), args.dry_run, [tests[0], *validate],
+            behavior = [[sys.executable, 'tests/behavior_test.py']] if (ROOT / 'tests/behavior_test.py').is_file() else []
+            done = apply(release_edits(version, args.date), args.dry_run, [*tests, *behavior, *validate],
                          f'Release OmaCards {version}', args.trailer)
     except Refused as error:
         print(f'Nothing changed: {error}', file=sys.stderr)

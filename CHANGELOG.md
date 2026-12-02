@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+- Keyboard and shortcut recording: pressing Space on an action button now
+  activates it once instead of twice; recording a shortcut accepts Space,
+  Return and numpad Enter chords (no longer swallowed by the button), ignores
+  Super/Hyper modifier presses without flashing an error, hides any stale
+  conflict notice while listening, and handles physical-key bindings with no
+  keysym.
+- Text fields and focus: non-digit keys (such as `j`/`k`/`h`/`l`/`x`/Space)
+  and boundary Left/Right arrows in `KeyField` no longer leak to the panel key
+  catcher; `KeyField` no longer emits duplicate `textEdited` signals; select
+  questions focus the first choice immediately; reopening the panel clears any
+  previous library search filter; and typing an exact transition duration is no
+  longer overwritten by unrelated refreshes.
+- Service reliability: a failed first-time Hyprflip install keeps its error
+  notice instead of having it overwritten by the follow-up or periodic refresh;
+  snapshot and accent-sync helper calls enforce timeouts instead of hanging
+  indefinitely; reopening the panel during an in-flight background poll runs a
+  fresh snapshot for the current workspace; a corrupt helper reply brings the
+  panel back with its error notice; and the Edit page returns to Cards if the
+  card disappears while the panel is open.
+- Performance and shell integration: `BarWidget` loads `Panel.qml` lazily on
+  first open, sets `popoutSwitchClosing` during panel handoffs, detaches on
+  destruction, and shows when OmaRelay is applying a template; `ChoiceRow`
+  skips loading hidden fallback icons and percent-encodes local icon paths;
+  already-selected preference controls skip redundant helper calls; and
+  template validation is no longer repeated on every search keystroke.
+- Visual and accessibility polish: Settings drift details and Edit owner notes
+  now use full-contrast popup text per `DESIGN.md`, Settings and Shortcuts stay
+  hidden when Hyprflip is unavailable, custom face names expand cleanly on
+  Cards, and single-app face diagrams announce "1 app".
+- Tooling and tests: `tools/release.py` now handles final (non-`-rc`) versions
+  and refuses duplicate versions, `install_hyprflip.py` guards against files or
+  broken symlinks at the source path, and `tests/behavior_test.py` covers these
+  interactions offscreen.
+
 ## 0.2.0-rc.37 — 2026-11-26
 
 - Pin Hyprflip to [`v0.3.0-rc.30`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.30)

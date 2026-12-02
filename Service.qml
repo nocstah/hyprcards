@@ -62,6 +62,11 @@ Scope {
     property bool resumed: false
     // The last snapshot text, so an unchanged refresh leaves the rows (and focus) alone.
     property string snapshotText: ""
+    property bool pendingFreshRefresh: false
+    property int snapshotTimeout: 9000
+    property bool snapshotTimedOut: false
+    property int accentTimeout: 10000
+    signal freshOpen()
     // OmaRelay's card templates (OmaRelay docs/workspace-browsers.md, "Templates in OmaCards"): optional. With no
     // OmaRelay, or one without library contract 1, templates stays null and the page is as before. Tests point
     // omarelay at tests/fake-omarelay.py and shorten the two time limits.
@@ -79,7 +84,7 @@ Scope {
     readonly property var currentCard: cardsHere.find(c => c.key === selectedKey) || null
     // The accent ring follows the Omarchy theme; Hyprflip only stores a color.
     readonly property string accentHex: "#" + [Color.accent.r, Color.accent.g, Color.accent.b]
-        .map(c => Math.round(c * 255).toString(16).padStart(2, "0")).join("").toUpperCase()
+        .map(c => Math.max(0, Math.min(255, Math.round((c || 0) * 255))).toString(16).padStart(2, "0")).join("").toUpperCase()
     onAccentHexChanged: accentSync.restart()
 
     // Orders releases such as 0.3.0-rc.13 < 0.3.0-rc.16 < 0.3.0; null if malformed.
@@ -98,23 +103,28 @@ Scope {
         if (data.installed_release) { const order = compareReleases(data.installed_release, hyprflipMinimum); return order !== null && order >= 0 }
         return !data.installed_commit || data.installed_commit === hyprflipPin
     }
+    function detachOwner(widget) {
+        if (pendingOwner === widget) pendingOwner = null
+        if (owner === widget) owner = null
+    }
     function prepareOpen(widget) {
         if (owner && owner !== widget) owner.dismiss()
         owner = widget
-        if (busy) { readTemplates(); widget.reveal(); return }
+        if (busy) { requestedPage = "cards"; readTemplates(); widget.reveal(); return }
         pendingOwner = widget
         resumed = false
         pendingPage = requestedPage
         requestedPage = "cards"
         notice = ""
         failed = false
+        freshOpen()
         readTemplates()
         refresh(false)
     }
     // OmaRelay's templates for the space in Herdr: read once per open, never on the poll. An apply in flight keeps
     // the answer it was picked from, so a panel opened meanwhile can say what is being applied.
     function readTemplates() {
-        if (templateApplyProcess.running) return
+        if (templateApplyProcess.running || templateApplying !== null) return
         templates = null
         if (templatesProcess.running) return
         templatesProcess.command = ["python3", omarelay, "workspace-browsers", "cards", "template", "list", "--space", "here", "--json"]
@@ -145,7 +155,7 @@ Scope {
     // c: {id, token, name, spaceId, spaceLabel}, all from one list answer. The space is always the listed id, never
     // "here": Herdr's focus can move between the list and Replace.
     function applyTemplate(c) {
-        if (templateApplyProcess.running || !templates || !c || !templateArgsValid(c.id, c.token, c.spaceId)) return
+        if (templateApplyProcess.running || templateApplying !== null || !templates || !c || !templateArgsValid(c.id, c.token, c.spaceId)) return
         templateApplying = {name: c.name, label: c.spaceLabel}
         dismiss()
         // KeyboardPanel releases its grab as soon as open becomes false, as for a handoff.
@@ -157,22 +167,35 @@ Scope {
         })
     }
     function refresh(keepContext) {
-        if (busy || snapshotProcess.running) return
+        if (busy) return
+        if (snapshotProcess.running) {
+            // A fresh open or post-operation refresh must not reuse a stale background poll's context.
+            if (keepContext !== true) { preserveContext = false; pendingFreshRefresh = true }
+            return
+        }
         preserveContext = keepContext === true
+        snapshotTimedOut = false
         snapshotProcess.running = true
+        snapshotDeadline.restart()
     }
-    function acceptSnapshot(raw) {
+    function acceptSnapshot(raw, exitCode, stderrText) {
         if (preserveContext && raw === snapshotText && !pendingOwner && snapshot.available) {
             if (snapshot.animating) settleRefresh.restart()
             return
         }
+        // Keep a failed install's error notice intact across post-install and periodic refreshes.
+        const keepInstallError = installSteps.length > 0 && !installOk && failed && !pendingOwner
         snapshotText = ""
         if (!raw.trim()) {
             snapshot = {available: false, cards: [], saved: [], capabilities: {}}
             hyprflipState = "missing"
-            // Expected on first use, so it is a next step rather than an error.
-            failed = false
-            notice = "Hyprflip is not installed. Install it here; if build tools are missing, OmaCards opens a terminal to install them."
+            if (exitCode && stderrText && stderrText.indexOf("No such file or directory") < 0)
+                console.warn("[omacards] snapshot exit " + exitCode + ": " + stderrText.slice(0, 2000))
+            if (!keepInstallError) {
+                // Expected on first use, so it is a next step rather than an error.
+                failed = false
+                notice = "Hyprflip is not installed. Install it here; if build tools are missing, OmaCards opens a terminal to install them."
+            }
             return revealPending()
         }
         try {
@@ -180,8 +203,10 @@ Scope {
             if (data.protocol !== 1) {
                 snapshot = {available: false, cards: [], saved: [], capabilities: {}}
                 hyprflipState = "outdated"
-                failed = false
-                notice = "This OmaCards needs a newer Hyprflip. Update it here."
+                if (!keepInstallError) {
+                    failed = false
+                    notice = "This OmaCards needs a newer Hyprflip. Update it here."
+                }
                 return revealPending()
             }
             snapshotText = raw
@@ -195,12 +220,15 @@ Scope {
                 const focused = here.find(c => c.faces.some(f => f.panes.some(p => p.address === (context || {}).anchor)))
                 selectedKey = focused ? focused.key : ""
             }
-            if (!data.available) { failed = true; notice = data.error || "Hyprflip is not loaded. Install or reinstall it here." }
+            if (!pendingOwner && page === "edit" && (!currentCard || currentCard.kind !== "container")) page = "cards"
+            if (!data.available && !keepInstallError) { failed = true; notice = data.error || "Hyprflip is not loaded. Install or reinstall it here." }
         } catch (error) {
             snapshot = {available: false, cards: [], saved: [], capabilities: {}}
             hyprflipState = "missing"
-            failed = true
-            notice = "The Hyprflip helper did not answer. Reinstall Hyprflip here."
+            if (!keepInstallError) {
+                failed = true
+                notice = "The Hyprflip helper did not answer. Reinstall Hyprflip here."
+            }
             console.warn("[omacards] " + error)
         }
         revealPending()
@@ -218,7 +246,9 @@ Scope {
                 const allowed = anchor === null || (target && target.faces.some(f => f.panes.some(p => p.address === anchor))) || (operation && anchor === operation.context.anchor)
                 if (!allowed) return
             }
-            page = ["settings", "motion", "shortcuts"].indexOf(pendingPage) >= 0 ? pendingPage : pendingPage === "edit" && currentCard && currentCard.kind === "container" ? "edit" : "cards"
+            page = !snapshot.available ? "cards"
+                : ["settings", "motion", "shortcuts"].indexOf(pendingPage) >= 0 ? pendingPage
+                : pendingPage === "edit" && currentCard && currentCard.kind === "container" ? "edit" : "cards"
             widget.reveal()
         }
     }
@@ -349,6 +379,7 @@ Scope {
             failed = true
             notice = "The card helper sent a reply OmaCards cannot read. Try again; if it keeps happening, update Hyprflip."
             cancel()
+            returnToPanel = !quiet
             console.warn("[omacards] " + error)
         }
     }
@@ -357,13 +388,18 @@ Scope {
         stdout: SplitParser { onRead: data => root.receiveInstall(data) }
         stderr: StdioCollector { id: installErrors; waitForEnd: true }
         onExited: (exitCode, exitStatus) => {
+            const ok = root.installOk && exitCode === 0
+            root.installOk = ok
+            if (!ok) {
+                root.installSteps = root.installSteps.map(s => s.status === "running" ? Object.assign({}, s, {status: "failed"}) : s)
+            }
             const failure = root.installSteps.find(s => s.status === "failed")
-            root.failed = !root.installOk
-            root.notice = root.installOk ? (root.installNavigation
+            root.failed = !ok
+            root.notice = ok ? (root.installNavigation
                     ? "Hyprflip is installed. Super+Shift+arrows and Super+Shift+1…0 now move a whole card; turn this off in Settings."
                     : "Hyprflip is installed.")
                 : failure ? failure.title + " failed." : "Installing Hyprflip stopped unexpectedly."
-            if (!root.installOk) console.warn("[omacards] installer exit " + exitCode + ": " + installErrors.text.slice(0, 2000))
+            if (!ok) console.warn("[omacards] installer exit " + exitCode + ": " + installErrors.text.slice(0, 2000))
             Qt.callLater(function() { root.refresh(false) })
         }
     }
@@ -371,7 +407,7 @@ Scope {
     Process {
         id: packageCheck
         onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0 || !root.awaitingPackages || root.refreshing) return
+            if (exitCode !== 0 || !root.awaitingPackages || root.busy || root.refreshing) return
             root.awaitingPackages = false
             packageDeadline.stop()
             root.installHyprflip()
@@ -395,10 +431,32 @@ Scope {
     Process {
         id: snapshotProcess
         command: ["python3", root.backend, "snapshot"]
-        stdout: StdioCollector {
-            waitForEnd: true
-            onStreamFinished: root.acceptSnapshot(text)
+        stdout: StdioCollector { id: snapshotOutput; waitForEnd: true }
+        stderr: StdioCollector { id: snapshotErrors; waitForEnd: true }
+        onExited: (exitCode, exitStatus) => {
+            snapshotDeadline.stop()
+            if (root.pendingFreshRefresh) {
+                root.pendingFreshRefresh = false
+                if (!root.busy) Qt.callLater(function() { root.refresh(false) })
+                return
+            }
+            if (root.snapshotTimedOut) {
+                root.snapshotTimedOut = false
+                console.warn("[omacards] snapshot timed out")
+                if (root.pendingOwner) {
+                    root.failed = true
+                    root.notice = "The Hyprflip helper did not answer in time. Try again."
+                    root.revealPending()
+                }
+                return
+            }
+            root.acceptSnapshot(snapshotOutput.text, exitCode, snapshotErrors.text)
         }
+    }
+    Timer {
+        id: snapshotDeadline
+        interval: root.snapshotTimeout
+        onTriggered: if (snapshotProcess.running) { root.snapshotTimedOut = true; snapshotProcess.signal(15) }
     }
     Process {
         id: operationProcess
@@ -407,10 +465,12 @@ Scope {
         stderr: StdioCollector { id: operationErrors; waitForEnd: true }
         onExited: (exitCode, exitStatus) => {
             cancelTimer.stop()
+            const wasQuiet = root.quiet
+            root.quiet = false
             if (!root.completed && !root.cancelled) {
                 root.failed = true
                 root.notice = "The card helper stopped before finishing. Try again."
-                root.returnToPanel = !root.quiet
+                root.returnToPanel = !wasQuiet
                 console.warn("[omacards] helper exit " + exitCode + ": " + operationErrors.text.slice(0, 2000))
             }
             root.question = null
@@ -476,11 +536,18 @@ Scope {
             if (accentProcess.running) { restart(); return }
             accentProcess.command = ["python3", root.backend, "accent-color", "--color", root.accentHex]
             accentProcess.running = true
+            accentDeadline.restart()
         }
     }
     Process {
         id: accentProcess
         stdout: StdioCollector { waitForEnd: true }
+        onExited: accentDeadline.stop()
+    }
+    Timer {
+        id: accentDeadline
+        interval: root.accentTimeout
+        onTriggered: if (accentProcess.running) accentProcess.signal(15)
     }
     Timer {
         id: cancelTimer
@@ -508,9 +575,9 @@ Scope {
     IpcHandler {
         target: "omacards"
         function status(): string {
-            return JSON.stringify({available: root.snapshot.available, opened: root.owner ? root.owner.opened : false,
-                                   busy: root.busy, page: root.page, cards: root.snapshot.cards.length,
-                                   saved: root.snapshot.saved.length, error: root.failed ? root.notice : "",
+            return JSON.stringify({available: root.snapshot.available === true, opened: root.owner ? root.owner.opened : false,
+                                   busy: root.busy, page: root.page, cards: (root.snapshot.cards || []).length,
+                                   saved: (root.snapshot.saved || []).length, error: root.failed ? root.notice : "",
                                    templates: root.templates ? root.templates.templates.length : -1, applying: root.templateApplying !== null})
         }
         function close(): void { root.dismiss() }
@@ -527,5 +594,7 @@ Scope {
             operationProcess.write('{"cancel":true}\n')
             operationProcess.signal(15)
         }
+        if (snapshotProcess.running) snapshotProcess.signal(15)
+        if (accentProcess.running) accentProcess.signal(15)
     }
 }

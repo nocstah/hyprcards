@@ -24,16 +24,30 @@ Ui.TextField {
             if (!removeSelection()) {
                 const back = event.key === Qt.Key_Backspace
                 const at = cursorPosition
-                if (back && at > 0) remove(at - (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) ? 2 : 1), at)
-                else if (!back && at < length) remove(at, at + (/[\ud800-\udbff]/.test(text[at]) ? 2 : 1))
+                if (back && at > 0) {
+                    remove(at - (at > 1 && /[\udc00-\udfff]/.test(text[at - 1]) && /[\ud800-\udbff]/.test(text[at - 2]) ? 2 : 1), at)
+                } else if (!back && at < length) {
+                    remove(at, at + (at + 1 < length && /[\ud800-\udbff]/.test(text[at]) && /[\udc00-\udfff]/.test(text[at + 1]) ? 2 : 1))
+                }
             }
-            textEdited(); event.accepted = true
+            event.accepted = true
+        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            // Stop boundary arrows from bubbling to PanelKeyCatcher and moving focus out of the field.
+            const atStart = selectionStart === selectionEnd && cursorPosition === 0
+            const atEnd = selectionStart === selectionEnd && cursorPosition === length
+            const atEdge = LayoutMirroring.enabled
+                ? (event.key === Qt.Key_Right ? atStart : atEnd)
+                : (event.key === Qt.Key_Left ? atStart : atEnd)
+            if (atEdge) event.accepted = true
         } else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
-            const typed = event.text.replace(inputMethodHints & Qt.ImhDigitsOnly ? /\D/g : /[\u0000-\u001f\u007f]/g, "")
+            const printable = event.text.replace(/[\u0000-\u001f\u007f]/g, "")
+            if (!printable) return
+            // Consume rejected printable keys (such as letters in a digits-only field) so PanelKeyCatcher never steals them.
+            event.accepted = true
+            const typed = inputMethodHints & Qt.ImhDigitsOnly ? printable.replace(/\D/g, "") : printable
             if (!typed) return
             removeSelection()
             insert(cursorPosition, typed)
-            textEdited(); event.accepted = true
         }
     }
 }

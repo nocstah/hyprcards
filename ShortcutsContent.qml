@@ -6,9 +6,11 @@ import qs.Ui as Ui
 ColumnLayout {
     id: root
     required property var service
-    readonly property var bindingData: service && service.snapshot.shortcuts ? service.snapshot.shortcuts : ({available: false, rows: [], occupied: []})
+    readonly property var bindingData: service && service.snapshot && service.snapshot.shortcuts ? service.snapshot.shortcuts : ({available: false, rows: [], occupied: []})
+    readonly property var rows: Array.isArray(bindingData.rows) ? bindingData.rows : []
+    readonly property var occupied: Array.isArray(bindingData.occupied) ? bindingData.occupied : []
     property string selectedId: ""
-    readonly property var selected: bindingData.rows.find(r => r.id === selectedId) || null
+    readonly property var selected: rows.find(r => r.id === selectedId) || null
     property int candidateMask: 0
     property string candidateKey: ""
     property string error: ""
@@ -33,16 +35,18 @@ ColumnLayout {
         candidateKey = row.key
         recording = false
         error = ""
-        Qt.callLater(function() { recorder.forceActiveFocus(); root.revealEditor(editorBlock) })
+        Qt.callLater(function() { if (!root.recording) recorder.forceActiveFocus(); root.revealEditor(editorBlock) })
     }
     function conflict(mask, key) {
-        const found = bindingData.occupied.find(b => b.id !== selectedId && (!b.submap || b.universal) && b.mask === mask && (b.key.toLowerCase() === key.toLowerCase() || b.keycode))
+        const needle = (key || "").toLowerCase()
+        const found = occupied.find(b => b.id !== selectedId && (!b.submap || b.universal) && b.mask === mask && (b.keycode || (b.key || "").toLowerCase() === needle))
         return found ? (found.keycode ? "These modifiers include a physical-key binding. Choose different modifiers." : "Used by " + found.label + ". Choose another shortcut.") : ""
     }
     function capture(event) {
         event.accepted = true
         if (event.isAutoRepeat) return
-        if ([Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr].indexOf(event.key) >= 0) return
+        if ([Qt.Key_Control, Qt.Key_Shift, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr,
+             Qt.Key_Super_L, Qt.Key_Super_R, Qt.Key_Hyper_L, Qt.Key_Hyper_R].indexOf(event.key) >= 0) return
         if (event.key === Qt.Key_Escape && event.modifiers === Qt.NoModifier) { recording = false; return }
         let mask = 0
         if (event.modifiers & Qt.MetaModifier) mask |= 64
@@ -56,7 +60,7 @@ ColumnLayout {
         else {
             const keys = {}
             keys[Qt.Key_Space] = "space"; keys[Qt.Key_Escape] = "Escape"
-            keys[Qt.Key_Return] = "Return"; keys[Qt.Key_Tab] = "Tab"; keys[Qt.Key_Backtab] = "Tab"
+            keys[Qt.Key_Return] = "Return"; keys[Qt.Key_Enter] = "Return"; keys[Qt.Key_Tab] = "Tab"; keys[Qt.Key_Backtab] = "Tab"
             keys[Qt.Key_Backspace] = "BackSpace"; keys[Qt.Key_Delete] = "Delete"
             keys[Qt.Key_Insert] = "Insert"; keys[Qt.Key_Home] = "Home"; keys[Qt.Key_End] = "End"
             keys[Qt.Key_PageUp] = "Prior"; keys[Qt.Key_PageDown] = "Next"
@@ -69,6 +73,10 @@ ColumnLayout {
         recording = false
     }
     onVisibleChanged: if (!visible) recording = false
+    onRecordingChanged: {
+        if (recording) captureSink.forceActiveFocus()
+        else if (captureSink.activeFocus) recorder.forceActiveFocus()
+    }
     Connections {
         target: root.service
         function onPageChanged() { if (root.service.page !== "shortcuts") { root.recording = false; root.selectedId = "" } }
@@ -79,27 +87,34 @@ ColumnLayout {
         visible: root.selected !== null
         Layout.fillWidth: true
         spacing: Style.space(8)
-        Label { text: root.selected ? root.selected.label : ""; font.bold: true; Layout.fillWidth: true }
+        Label { text: root.selected && root.selected.label ? root.selected.label : ""; font.bold: true; Layout.fillWidth: true }
         Label { text: root.recording ? "Press your new shortcut. Escape cancels." : root.chord(root.candidateMask, root.candidateKey); Layout.fillWidth: true }
-        Notice { text: root.error || root.conflictError; error: true; Layout.fillWidth: true }
+        Notice { text: root.error || (root.recording ? "" : root.conflictError); error: true; Layout.fillWidth: true }
         Flow {
             Layout.fillWidth: true
             spacing: Style.space(6)
             Action {
                 id: recorder
                 text: root.recording ? "Listening…" : "Record shortcut"
-                onClicked: { root.error = ""; root.recording = true; forceActiveFocus() }
-                Keys.priority: Keys.BeforeItem
-                Keys.onPressed: event => { if (root.recording) root.capture(event); else event.accepted = false }
-                onActiveFocusChanged: if (!activeFocus) root.recording = false
+                selected: root.recording
+                onClicked: { root.error = ""; root.recording = true; captureSink.forceActiveFocus() }
+                // A plain focus target while listening so Ui.Button's Space and Return
+                // handlers do not swallow chords such as Super+Ctrl+Alt+Space or Return.
+                Item {
+                    id: captureSink
+                    width: 0; height: 0
+                    Keys.priority: Keys.BeforeItem
+                    Keys.onPressed: event => { if (root.recording) root.capture(event); else event.accepted = false }
+                    onActiveFocusChanged: if (!activeFocus && root.recording) root.recording = false
+                }
             }
             Action {
                 text: "Use default"
-                onClicked: { root.candidateMask = root.selected.default_mask; root.candidateKey = root.selected.default_key; root.error = "" }
+                onClicked: { if (!root.selected) return; root.recording = false; root.candidateMask = root.selected.default_mask; root.candidateKey = root.selected.default_key; root.error = "" }
             }
             Action {
                 text: "Save shortcut"
-                enabled: !root.recording && !root.error && !root.conflictError && root.selected && root.candidateKey.length > 0 && (root.candidateMask !== root.selected.mask || root.candidateKey.toLowerCase() !== root.selected.key.toLowerCase())
+                enabled: !root.recording && !root.error && !root.conflictError && !!root.selected && root.candidateKey.length > 0 && (root.candidateMask !== root.selected.mask || root.candidateKey.toLowerCase() !== (root.selected.key || "").toLowerCase())
                 onClicked: root.service.run("shortcut", {binding: root.selectedId, mask: root.candidateMask, key: root.candidateKey})
             }
             Action { text: "Cancel"; onClicked: { root.recording = false; root.selectedId = "" } }
@@ -107,16 +122,16 @@ ColumnLayout {
         Ui.PanelSeparator { Layout.fillWidth: true }
     }
     Repeater {
-        model: root.bindingData.rows
+        model: root.rows
         ChoiceRow {
             required property var modelData
             Layout.fillWidth: true
-            title: modelData.label
+            title: modelData.label || ""
             // A key another module claims (Hyprflip's hyprflip_claimed_keys) is that module's to change.
-            detail: modelData.shortcut + (modelData.owner ? " · Set by " + modelData.owner
+            detail: (modelData.shortcut || "") + (modelData.owner ? " · Set by " + modelData.owner
                                           : modelData.editable ? "" : " · Not editable here")
             selected: modelData.id === root.selectedId
-            enabled: modelData.editable
+            enabled: modelData.editable === true
             pointerGate: root.pointerGate
             onActivated: root.choose(modelData)
         }

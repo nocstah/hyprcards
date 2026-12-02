@@ -315,6 +315,7 @@ omarchy plugin validate .
 python3 tests/installer_test.py
 python3 tests/pin_check.py
 python3 tests/release_tool_test.py
+python3 tests/behavior_test.py
 python3 tests/render.py
 python3 tests/run-native.py /tmp/oc-demo/session.json \
   --backend /path/to/hyprflip/scripts/control.py --dwindle
@@ -355,7 +356,8 @@ then commits.
 
 `python3 tools/release.py release 0.2.0-rc.32` turns Unreleased into the
 version's heading, names the version here and in `manifest.json`, checks the
-pin and `omarchy plugin validate .`, then commits. Both refuse while tracked
+pin, installer, behavioral tests and `omarchy plugin validate .`, then commits.
+Both refuse while tracked
 files have changes, put every file back when a check fails, and push nothing.
 `--dry-run` shows the changes, and `--trailer "Co-Authored-By: …"` adds a
 trailer to the commit.

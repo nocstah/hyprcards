@@ -1,0 +1,22 @@
+// Add "custom/hyprcards" to your Waybar modules-right (or any section):
+{
+  "custom/hyprcards": {
+    "exec": "hyprcards waybar",
+    "return-type": "json",
+    "interval": 2,
+    "on-click": "hyprcards toggle",
+    "on-click-right": "hyprcards open settings"
+  }
+}
+
+/* Optional Waybar CSS states (style.css):
+#custom-hyprcards.open {
+  color: @accent;
+}
+#custom-hyprcards.busy {
+  opacity: 0.8;
+}
+#custom-hyprcards.error {
+  color: #ff453a;
+}
+*/

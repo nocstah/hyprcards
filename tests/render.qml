@@ -5,7 +5,8 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
-import "Cards" as Cards
+import "hyprcards" as Hyprcards
+import "omarchy" as Cards
 
 ShellRoot {
     id: harness
@@ -491,6 +492,8 @@ ShellRoot {
         function dismiss() { opened = false }
         function reveal() { opened = true }
     }
+    Cards.OmarchyTheme { id: omarchyTheme }
+    Cards.OmarchyKit { id: omarchyKit }
     Window {
         id: window
         visible: true
@@ -501,12 +504,12 @@ ShellRoot {
             id: area
             color: Commons.Color.popups.background
             anchors.fill: parent
-            Cards.CardsContent { id: content; anchors.fill: parent; anchors.margins: 14; service: service }
+            Hyprcards.CardsContent { id: content; anchors.fill: parent; anchors.margins: 14; service: service; theme: omarchyTheme; kit: omarchyKit }
         }
     }
     // Compile the real widget/popup too, without mapping a layer-shell surface.
     Cards.BarWidget { visible: false }
-    Loader { source: Qt.resolvedUrl("Cards/Panel.qml"); visible: false }
+    Loader { source: Qt.resolvedUrl("omarchy/Panel.qml"); visible: false }
     Timer {
         id: capture
         interval: 500

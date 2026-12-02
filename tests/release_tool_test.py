@@ -34,8 +34,8 @@ class ReleaseToolTest(unittest.TestCase):
         self.git('add', '.')
         self.git('commit', '--quiet', '-m', 'released')
         self.before = self.git('rev-parse', 'HEAD')
-        self.pin = re.search(r'hyprflipPin: "([0-9a-f]{40})"', self.read('Service.qml')).group(1)
-        self.minimum = re.search(r'hyprflipMinimum: "([^"]+)"', self.read('Service.qml')).group(1)
+        self.pin = re.search(r'hyprflipPin: "([0-9a-f]{40})"', self.read('hyprcards/CardsService.qml')).group(1)
+        self.minimum = re.search(r'hyprflipMinimum: "([^"]+)"', self.read('hyprcards/CardsService.qml')).group(1)
 
     def git(self, *args):
         return subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True, text=True).stdout.strip()
@@ -50,10 +50,10 @@ class ReleaseToolTest(unittest.TestCase):
         result = self.tool('pin', 'v0.3.0-rc.27', '--commit', COMMIT, '--note', 'Cards say which program manages them.',
                            '--no-render', '--trailer', 'Co-Authored-By: Someone <someone@example.invalid>')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn(self.pin, self.read('Service.qml') + self.read('README.md'))
-        self.assertIn(f'hyprflipPin: "{COMMIT}"', self.read('Service.qml'))
+        self.assertNotIn(self.pin, self.read('hyprcards/CardsService.qml') + self.read('README.md'))
+        self.assertIn(f'hyprflipPin: "{COMMIT}"', self.read('hyprcards/CardsService.qml'))
         self.assertIn('and was tested with Hyprflip 0.3.0-rc.27.\n', self.read('README.md'))
-        for fixture in ('tests/fake-installer.py', 'tests/render.qml'):
+        for fixture in ('tests/fake-installer.py', 'tests/render.qml', 'tests/render-standalone.qml'):
             self.assertRegex(self.read(fixture), r'Hyprflip v0\.3\.0-rc\.27[\'"]')
         entry = self.read('CHANGELOG.md').split('## Unreleased\n\n', 1)[1].split('\n\n', 1)[0]
         self.assertTrue(entry.startswith('- Pin Hyprflip to [`v0.3.0-rc.27`]'), entry)
@@ -70,7 +70,7 @@ class ReleaseToolTest(unittest.TestCase):
         others = self.read('README.md').count(self.minimum)
         result = self.tool('pin', 'v0.3.0-rc.27', '--commit', COMMIT, '--minimum', '0.3.0-rc.26', '--no-render')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('hyprflipMinimum: "0.3.0-rc.26"', self.read('Service.qml'))
+        self.assertIn('hyprflipMinimum: "0.3.0-rc.26"', self.read('hyprcards/CardsService.qml'))
         readme = self.read('README.md')
         for sentence in ('**Hyprflip 0.3.0-rc.26 or later**', '- Hyprflip 0.3.0-rc.26 or later;', 'older\nthan 0.3.0-rc.26,'):
             self.assertIn(sentence, readme)
@@ -89,7 +89,7 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertNotIn(previous, self.read('README.md').split('\n## ')[0] + self.read('manifest.json'))
         self.assertEqual(json.loads(self.read('manifest.json'))['version'], '0.2.0-rc.99')
         self.assertEqual(self.git('log', '--format=%s', '-2').splitlines(),
-                         ['Release OmaCards 0.2.0-rc.99', 'Pin Hyprflip to 0.3.0-rc.27'])
+                         ['Release Hyprcards 0.2.0-rc.99', 'Pin Hyprflip to 0.3.0-rc.27'])
         self.assertIn('git push origin HEAD:main', result.stdout)
         self.assertEqual(self.git('log', '-1', '--format=%b'), 'Co-Authored-By: Someone <s@example.invalid>')
 
@@ -97,7 +97,7 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertEqual(self.tool('pin', 'v0.3.0-rc.27', '--commit', COMMIT, '--no-render').returncode, 0)
         result = self.tool('release', '0.2.0', '--date', '2026-12-02')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('This is **OmaCards 0.2.0**', self.read('README.md'))
+        self.assertIn('This is **Hyprcards 0.2.0**', self.read('README.md'))
         self.assertNotIn('0.2.0 preview', self.read('README.md'))
         self.assertEqual(json.loads(self.read('manifest.json'))['version'], '0.2.0')
         # Add another Unreleased entry and verify duplicate version is refused, then a patch release succeeds.
@@ -109,7 +109,7 @@ class ReleaseToolTest(unittest.TestCase):
         self.assertIn('already at 0.2.0', dup.stderr)
         patch = self.tool('release', '0.2.1', '--date', '2026-12-03')
         self.assertEqual(patch.returncode, 0, patch.stderr)
-        self.assertIn('This is **OmaCards 0.2.1**', self.read('README.md'))
+        self.assertIn('This is **Hyprcards 0.2.1**', self.read('README.md'))
         self.assertEqual(json.loads(self.read('manifest.json'))['version'], '0.2.1')
 
     def test_a_dry_run_shows_the_change_and_makes_none(self):
@@ -125,7 +125,7 @@ class ReleaseToolTest(unittest.TestCase):
             self.assertIn(why, result.stderr)
             self.assertEqual(self.git('rev-parse', 'HEAD'), self.before)
         refused('release', '0.2.0-rc.99', why='no "## Unreleased" section with entries')
-        refused('pin', 'v0.3.0-rc.27', '--commit', self.pin, why=f'OmaCards pins {self.pin} already')
+        refused('pin', 'v0.3.0-rc.27', '--commit', self.pin, why=f'Hyprcards pins {self.pin} already')
         refused('pin', 'v0.3.0-rc.27', '--commit', 'abc', why='is not a full commit hash')
         refused('pin', 'next', '--commit', COMMIT, why='give releases such as')
         (self.root / 'README.md').write_text('changed\n')

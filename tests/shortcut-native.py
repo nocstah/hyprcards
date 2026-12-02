@@ -9,8 +9,8 @@ ctl('eval','hl.config({input={resolve_binds_by_sym=true},plugin={hyprflip={durat
 with tempfile.TemporaryDirectory(prefix='oc-key-') as directory:
  root=Path(directory)
  for name in ('Ui','Commons'):(root/name).symlink_to('/usr/share/omarchy/shell'/Path(name))
- (root/'Cards').mkdir()
- for source in project.glob('*.qml'):shutil.copy2(source,root/'Cards'/source.name)
+ shutil.copytree(project/'hyprcards',root/'hyprcards')
+ shutil.copytree(project/'omarchy',root/'omarchy')
  shutil.copy2(project/'tests/shortcut-native.qml',root/'shell.qml')
  with (project/'tests/shortcut-native.log').open('w') as log:
   process=subprocess.Popen(['quickshell','-p',str(root),'--no-color'],env=env,stdout=log,stderr=log)

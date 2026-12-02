@@ -1,22 +1,45 @@
 import QtQuick
-import qs.Ui as Ui
+import QtQuick.Controls as Controls
 
 // A line editor that takes text only from typed keys. An editable Qt text
 // input reads the clipboard's text whenever any app copies, even while hidden,
 // so this field stays read-only (no clipboard reads, no paste) and applies key
 // presses itself. insert() and remove() keep maximumLength and any text
 // binding working; Qt.ImhDigitsOnly drops anything but digits.
-Ui.TextField {
+Controls.TextField {
     id: root
+    property var theme: null
+    property var kit: null
+
     readOnly: true
     cursorVisible: activeFocus
+    font.family: theme ? theme.fontFamily : "monospace"
+    font.pixelSize: theme ? theme.fontBody : 12
+    color: theme ? theme.foreground : "#e6e9ef"
+    selectionColor: theme ? theme.selectionFill : "#4089b4fa"
+    selectedTextColor: theme ? theme.foreground : "#e6e9ef"
+    placeholderTextColor: theme ? theme.placeholderText : "#80e6e9ef"
+
+    leftPadding: (theme ? theme.controlPaddingX : 10) + (theme ? theme.normalBorderWidth : 1)
+    rightPadding: (theme ? theme.controlPaddingX : 10) + (theme ? theme.normalBorderWidth : 1)
+    topPadding: (theme ? theme.inputPaddingY : 6) + (theme ? theme.normalBorderWidth : 1)
+    bottomPadding: (theme ? theme.inputPaddingY : 6) + (theme ? theme.normalBorderWidth : 1)
+
     Accessible.role: Accessible.EditableText
     Accessible.readOnly: false
+
+    background: Loader {
+        readonly property var control: root
+        readonly property var theme: root.theme
+        sourceComponent: root.kit ? root.kit.inputBackground : null
+    }
+
     function removeSelection() {
         if (selectionStart === selectionEnd) return false
         remove(selectionStart, selectionEnd)
         return true
     }
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
             accepted(); event.accepted = true

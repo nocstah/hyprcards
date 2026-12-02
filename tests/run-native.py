@@ -77,8 +77,8 @@ try:
     with tempfile.TemporaryDirectory(prefix='omacards-shell-') as directory:
         root = Path(directory)
         for name in ('Ui', 'Commons'): (root / name).symlink_to('/usr/share/omarchy/shell/' + name)
-        (root / 'Cards').mkdir()
-        for source in project.glob('*.qml'): shutil.copy2(source, root / 'Cards' / source.name)
+        shutil.copytree(project / 'hyprcards', root / 'hyprcards')
+        shutil.copytree(project / 'omarchy', root / 'omarchy')
         shutil.copy2(project / 'tests/nested.qml', root / 'shell.qml')
         result = subprocess.run(['quickshell', '-p', str(root), '--no-color'], env=env,
                                 capture_output=True, text=True, timeout=120)

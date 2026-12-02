@@ -107,8 +107,8 @@ try:
     with tempfile.TemporaryDirectory(prefix='omacards-navigation-') as directory:
         shell = Path(directory)
         for name in ('Ui', 'Commons'): (shell / name).symlink_to('/usr/share/omarchy/shell/' + name)
-        (shell / 'Cards').mkdir()
-        for source in project.glob('*.qml'): shutil.copy2(source, shell / 'Cards' / source.name)
+        shutil.copytree(project / 'hyprcards', shell / 'hyprcards')
+        shutil.copytree(project / 'omarchy', shell / 'omarchy')
         shutil.copy2(project / 'tests/navigation-native.qml', shell / 'shell.qml')
         panel_env = env | {'OMACARDS_BACKEND': str(helper), 'QT_QPA_PLATFORM': 'wayland', 'QT_QPA_PLATFORMTHEME': '',
                            'QT_QUICK_BACKEND': 'software'}

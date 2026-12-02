@@ -12,8 +12,9 @@ captures.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='omacards-render-') as directory:
     root = Path(directory)
     for name in ('Ui', 'Commons'): (root / name).symlink_to('/usr/share/omarchy/shell/' + name)
-    for name in ('Cards', 'runtime', 'config', 'cache'): (root / name).mkdir(mode=0o700)
-    for source in project.glob('*.qml'): shutil.copy2(source, root / 'Cards' / source.name)
+    for name in ('runtime', 'config', 'cache'): (root / name).mkdir(mode=0o700)
+    shutil.copytree(project / 'hyprcards', root / 'hyprcards')
+    shutil.copytree(project / 'omarchy', root / 'omarchy')
     shutil.copy2(project / 'tests/render.qml', root / 'shell.qml')
     env = os.environ | dict(XDG_RUNTIME_DIR=str(root / 'runtime'), XDG_CONFIG_HOME=str(root / 'config'),
                             XDG_CACHE_HOME=str(root / 'cache'), QT_QPA_PLATFORM='offscreen',

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Re-architect as **Hyprcards**: extract the shared, host-agnostic Quickshell
+  module (`hyprcards/`) built on Hyprflip, add a standalone Hyprland layer-shell
+  popup (`standalone/`), CLI (`bin/hyprcards`), installer (`scripts/install.py`),
+  and Waybar/Hyprland/theme config examples (`examples/`) with zero Omarchy
+  dependencies, while keeping the native **OmaCards** Omarchy bar plugin
+  (`omarchy/`, plugin ID `io.github.nocstah.omacards`, `omacards` IPC) fully
+  supported on top of `hyprcards/`.
 - Pin Hyprflip to [`v0.3.0-rc.31`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.31)
   (`3bc9b3cd083485d75561b22d5648ad5be85a787f`). Hyprflip 0.3.0-rc.23 or later
   still counts as current.

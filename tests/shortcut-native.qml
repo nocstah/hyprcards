@@ -4,7 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Commons
 import qs.Ui as Ui
-import "Cards" as Cards
+import "omarchy" as Cards
 ShellRoot {
     id: harness
     function findItem(item, name) {

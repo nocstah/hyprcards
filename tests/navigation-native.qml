@@ -7,7 +7,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui as Ui
-import "Cards" as Cards
+import "omarchy" as Cards
 
 ShellRoot {
     id: harness

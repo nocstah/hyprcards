@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""CLI for standalone Hyprcards on Hyprland (Quickshell layer-shell popup).
+
+Usage:
+  hyprcards open [cards|edit|library|settings|motion|shortcuts]
+  hyprcards toggle [cards|edit|library|settings|motion|shortcuts]
+  hyprcards close
+  hyprcards status
+  hyprcards waybar
+  hyprcards daemon [--foreground]
+  hyprcards stop
+  hyprcards reload-config
+  hyprcards path
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+PAGES = ('cards', 'library', 'edit', 'settings', 'motion', 'shortcuts')
+DEFAULT_ICON = '󰘸'
+
+
+def find_runtime_dir(env=None, script_path=None):
+    """Locate the Hyprcards root containing shell.qml, standalone/, and hyprcards/."""
+    env = os.environ if env is None else env
+    candidates = []
+    if env.get('HYPRCARDS_HOME'):
+        candidates.append(Path(env['HYPRCARDS_HOME']).expanduser())
+    here = Path(script_path or __file__).resolve()
+    candidates.append(here.parents[1])
+    data_home = Path(env.get('XDG_DATA_HOME') or Path(env.get('HOME') or Path.home()) / '.local/share')
+    candidates.append(data_home / 'hyprcards')
+    for candidate in candidates:
+        if (candidate / 'shell.qml').is_file() and (candidate / 'hyprcards/CardsService.qml').is_file():
+            return candidate
+    raise FileNotFoundError(
+        'Could not locate Hyprcards shell.qml. '
+        'Run scripts/install.py or set HYPRCARDS_HOME.'
+    )
+
+
+def quickshell_bin(env=None):
+    env = os.environ if env is None else env
+    return env.get('HYPRCARDS_QUICKSHELL') or shutil.which('quickshell') or 'quickshell'
+
+
+def ipc_call(standalone_dir, method, *args, qs=None, timeout=5):
+    cmd = [qs or quickshell_bin(), 'ipc', '-p', str(standalone_dir), 'call', 'hyprcards', method, *args]
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def start_daemon(standalone_dir, foreground=False, qs=None):
+    binary = qs or quickshell_bin()
+    cmd = [binary, '-n', '-p', str(standalone_dir)]
+    if not foreground:
+        cmd.insert(2, '-d')
+    return subprocess.run(cmd, check=False)
+
+
+def ensure_and_call(standalone_dir, method, *args, qs=None, startup_timeout=4.0):
+    binary = qs or quickshell_bin()
+    res = ipc_call(standalone_dir, method, *args, qs=binary)
+    if res.returncode == 0:
+        return res
+    # Daemon not running yet: start it detached and wait briefly for IPC readiness.
+    start = start_daemon(standalone_dir, foreground=False, qs=binary)
+    if start.returncode not in (0, None):
+        return res
+    deadline = time.monotonic() + startup_timeout
+    last = res
+    while time.monotonic() < deadline:
+        time.sleep(0.08)
+        last = ipc_call(standalone_dir, method, *args, qs=binary)
+        if last.returncode == 0:
+            return last
+    return last
+
+
+def format_waybar(status, icon=DEFAULT_ICON):
+    """Build a Waybar return-type:json dict from a Hyprcards status dict (or None when stopped)."""
+    if not status or not status.get('running', True):
+        return {
+            'text': icon,
+            'tooltip': 'Hyprcards · Click to open cards',
+            'class': 'idle',
+        }
+    if status.get('installing'):
+        return {
+            'text': icon,
+            'tooltip': 'Hyprcards · Installing Hyprflip… Click for progress',
+            'class': 'busy',
+        }
+    if status.get('opening'):
+        return {
+            'text': icon,
+            'tooltip': f'Hyprcards · Opening “{status["opening"]}”… Click for progress',
+            'class': 'busy',
+        }
+    if status.get('busy'):
+        tip = 'Hyprcards · Saving your preference…' if status.get('quiet') else 'Hyprcards · Working on your card… Click for progress'
+        return {'text': icon, 'tooltip': tip, 'class': 'busy'}
+    if status.get('applying'):
+        return {'text': icon, 'tooltip': 'Hyprcards · Applying card template…', 'class': 'busy'}
+    if status.get('error'):
+        return {
+            'text': icon,
+            'tooltip': f'Hyprcards · {status["error"]}',
+            'class': 'error',
+        }
+    cards = int(status.get('cards', 0))
+    saved = int(status.get('saved', 0))
+    opened = bool(status.get('opened'))
+    counts = f'{cards} open · {saved} saved' if (cards or saved) else 'Open, edit and flip cards'
+    return {
+        'text': icon,
+        'tooltip': f'Hyprcards · {counts}',
+        'class': 'open' if opened else 'idle',
+    }
+
+
+def query_status(standalone_dir, qs=None):
+    res = ipc_call(standalone_dir, 'status', qs=qs)
+    if res.returncode != 0 or not res.stdout.strip():
+        return {'running': False}
+    try:
+        data = json.loads(res.stdout.strip())
+        if isinstance(data, dict):
+            data.setdefault('running', True)
+            return data
+    except ValueError:
+        pass
+    return {'running': False}
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog='hyprcards', description='Standalone Hyprcards panel controller for Hyprland.')
+    sub = parser.add_subparsers(dest='command', required=True)
+
+    p_open = sub.add_parser('open', help='open the Hyprcards popup (starts the daemon if needed)')
+    p_open.add_argument('page', nargs='?', default='cards', choices=PAGES)
+
+    p_toggle = sub.add_parser('toggle', help='toggle the Hyprcards popup')
+    p_toggle.add_argument('page', nargs='?', default='cards', choices=PAGES)
+
+    sub.add_parser('close', help='close the Hyprcards popup')
+    sub.add_parser('status', help='print JSON status from the running daemon')
+
+    p_waybar = sub.add_parser('waybar', help='print Waybar custom module JSON')
+    p_waybar.add_argument('--icon', default=DEFAULT_ICON, help='bar glyph to display')
+
+    p_daemon = sub.add_parser('daemon', help='start the background Hyprcards Quickshell daemon')
+    p_daemon.add_argument('--foreground', action='store_true', help='stay attached in the foreground')
+
+    sub.add_parser('stop', help='stop the Hyprcards Quickshell daemon')
+    sub.add_parser('reload-config', help='reload ~/.config/hyprcards/config.json')
+    sub.add_parser('path', help='print the resolved Hyprcards runtime directory')
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        runtime_dir = find_runtime_dir()
+    except FileNotFoundError as exc:
+        print(f'hyprcards: {exc}', file=sys.stderr)
+        return 1
+
+    if args.command == 'path':
+        print(runtime_dir)
+        return 0
+
+    qs = quickshell_bin()
+    if args.command == 'daemon':
+        return start_daemon(runtime_dir, foreground=args.foreground, qs=qs).returncode
+
+    if args.command == 'stop':
+        res = subprocess.run([qs, 'kill', '-p', str(runtime_dir)], capture_output=True, text=True)
+        return 0 if res.returncode == 0 else res.returncode
+
+    if args.command in ('open', 'toggle'):
+        res = ensure_and_call(runtime_dir, args.command, args.page, qs=qs)
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout).strip() or 'Could not reach Hyprcards Quickshell daemon (is quickshell installed?)'
+            print(f'hyprcards: {err}', file=sys.stderr)
+            return 1
+        if res.stdout.strip():
+            print(res.stdout.strip())
+        return 0
+
+    if args.command == 'close':
+        ipc_call(runtime_dir, 'close', qs=qs)
+        return 0
+
+    if args.command == 'reload-config':
+        res = ipc_call(runtime_dir, 'reloadConfig', qs=qs)
+        if res.returncode != 0:
+            print('hyprcards: daemon is not running', file=sys.stderr)
+            return 1
+        return 0
+
+    if args.command == 'status':
+        print(json.dumps(query_status(runtime_dir, qs=qs)))
+        return 0
+
+    if args.command == 'waybar':
+        status = query_status(runtime_dir, qs=qs)
+        print(json.dumps(format_waybar(status, icon=args.icon)))
+        return 0
+
+    return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,20 +1,28 @@
-# OmaCards
+# Hyprcards (and the OmaCards plugin)
 
-OmaCards is the optional Omarchy bar interface for Hyprflip. People use it to
-find saved cards, switch between two app arrangements, edit their panes, and
-choose motion and keyboard shortcuts. Hyprflip owns windows and
-saved definitions; OmaCards is an interface to its shared Python workflows.
+Hyprcards is the desktop card interface for Hyprflip on Hyprland. People use it
+to find saved cards, switch between app arrangements, edit their panes, and
+choose motion and keyboard shortcuts. Hyprflip owns windows and saved
+definitions; Hyprcards is a host-agnostic Quickshell UI module and standalone
+popup built on Hyprflip's shared Python workflows, and **OmaCards** is its
+native Omarchy shell bar plugin adapter.
 
-The confirmed everyday surface is a compact native bar popup alongside existing
-keyboard shortcuts. Use Omarchy's current palette, fonts, controls and focus
-behavior. Native desktop consistency and completing the workflow matter more
-than decorative branding.
+Two first-class surfaces share the `hyprcards/` module:
+- **Standalone Hyprcards (`standalone/` + `bin/hyprcards`):** a floating
+  Wayland layer-shell popup for any Hyprland desktop (Waybar, keybinds, or CLI),
+  with zero dependency on Omarchy. It follows system dark/light preference and
+  optional Hyprland accent color or `~/.config/hyprcards/config.json`.
+- **OmaCards (`omarchy/` + root `manifest.json`):** a compact native Omarchy bar
+  popup (`io.github.nocstah.omacards`) using Omarchy's live palette, fonts,
+  controls and focus behavior. Native desktop consistency and completing the
+  workflow matter more than decorative branding.
 
-There are two faces, one to five apps per face, tiled on dwindle or floating.
-Native pairs can be flipped; multi-app editing and saved arrangements require
-containers. Live edits never silently overwrite saved definitions. Removing an
-app from a card keeps the app open. Open saved cards directly, asking only when
-an app or launcher is ambiguous.
+There are two faces by default (up to four when supported by Hyprflip), one to
+five apps per face, tiled on dwindle or floating. Native pairs can be flipped;
+multi-app editing and saved arrangements require containers. Live edits never
+silently overwrite saved definitions. Removing an app from a card keeps the app
+open. Open saved cards directly, asking only when an app or launcher is
+ambiguous.
 
 Hyprflip owns saved definitions. Card templates are OmaRelay's: the library
 lists the ones for the space in Herdr after the saved cards, and applies one
@@ -41,8 +49,9 @@ A saved card's Manage workflow can keep opening on the current workspace or
 always use a chosen workspace. These choices use Hyprflip's existing workflows
 and saved library, alongside the existing card questions and feedback.
 
-This first version excludes additional faces, arbitrary nested groups, automatic
-login restoration, live thumbnails, cloud accounts and per-card animation rules.
+This version excludes arbitrary nested groups, automatic login restoration, live
+thumbnails, cloud accounts and per-card animation rules.
 
-Working name: OmaCards, powered by Hyprflip. OmaFlip is already used by another
-Omarchy project. The name does not imply affiliation with Omarchy or Hyprland.
+Brand architecture: **Hyprcards** (shared module + standalone Hyprland UI) and
+**OmaCards** (native Omarchy bar plugin built on Hyprcards), both powered by
+**Hyprflip**. Neither name implies affiliation with Hyprland or Omarchy.

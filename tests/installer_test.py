@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location('install_hyprflip', Path(__file__).resolve().parents[1] / 'install_hyprflip.py')
+spec = importlib.util.spec_from_file_location('install_hyprflip', Path(__file__).resolve().parents[1] / 'hyprcards/install_hyprflip.py')
 installer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(installer)
 

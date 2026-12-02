@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
-import qs.Commons
-import qs.Ui as Ui
 
 ColumnLayout {
     id: root
     required property var service
+    required property var theme
+    required property var kit
     readonly property var bindingData: service && service.snapshot && service.snapshot.shortcuts ? service.snapshot.shortcuts : ({available: false, rows: [], occupied: []})
     readonly property var rows: Array.isArray(bindingData.rows) ? bindingData.rows : []
     readonly property var occupied: Array.isArray(bindingData.occupied) ? bindingData.occupied : []
@@ -19,7 +19,9 @@ ColumnLayout {
     property var pointerGate: null
     readonly property string conflictError: selected ? conflict(candidateMask, candidateKey) : ""
     signal revealEditor(var item)
-    spacing: Style.space(8)
+
+
+    spacing: theme.space(8)
     function chord(mask, key) {
         let names = []
         if (mask & 64) names.push("Super")
@@ -81,24 +83,26 @@ ColumnLayout {
         target: root.service
         function onPageChanged() { if (root.service.page !== "shortcuts") { root.recording = false; root.selectedId = "" } }
     }
-    Label { Layout.fillWidth: true; text: root.bindingData.available ? "Choose an action to change its shortcut." : "Update Hyprflip’s guided setup to enable shortcut editing." }
+    Label { theme: root.theme; Layout.fillWidth: true; text: root.bindingData.available ? "Choose an action to change its shortcut." : "Update Hyprflip’s guided setup to enable shortcut editing." }
     ColumnLayout {
         id: editorBlock
         visible: root.selected !== null
         Layout.fillWidth: true
-        spacing: Style.space(8)
-        Label { text: root.selected && root.selected.label ? root.selected.label : ""; font.bold: true; Layout.fillWidth: true }
-        Label { text: root.recording ? "Press your new shortcut. Escape cancels." : root.chord(root.candidateMask, root.candidateKey); Layout.fillWidth: true }
-        Notice { text: root.error || (root.recording ? "" : root.conflictError); error: true; Layout.fillWidth: true }
+        spacing: root.theme.space(8)
+        Label { theme: root.theme; text: root.selected && root.selected.label ? root.selected.label : ""; font.bold: true; Layout.fillWidth: true }
+        Label { theme: root.theme; text: root.recording ? "Press your new shortcut. Escape cancels." : root.chord(root.candidateMask, root.candidateKey); Layout.fillWidth: true }
+        Notice { theme: root.theme; kit: root.kit; text: root.error || (root.recording ? "" : root.conflictError); error: true; Layout.fillWidth: true }
         Flow {
             Layout.fillWidth: true
-            spacing: Style.space(6)
+            spacing: root.theme.space(6)
             Action {
+                theme: root.theme
+                kit: root.kit
                 id: recorder
                 text: root.recording ? "Listening…" : "Record shortcut"
                 selected: root.recording
                 onClicked: { root.error = ""; root.recording = true; captureSink.forceActiveFocus() }
-                // A plain focus target while listening so Ui.Button's Space and Return
+                // A plain focus target while listening so button Space and Return
                 // handlers do not swallow chords such as Super+Ctrl+Alt+Space or Return.
                 Item {
                     id: captureSink
@@ -109,21 +113,27 @@ ColumnLayout {
                 }
             }
             Action {
+                theme: root.theme
+                kit: root.kit
                 text: "Use default"
                 onClicked: { if (!root.selected) return; root.recording = false; root.candidateMask = root.selected.default_mask; root.candidateKey = root.selected.default_key; root.error = "" }
             }
             Action {
+                theme: root.theme
+                kit: root.kit
                 text: "Save shortcut"
                 enabled: !root.recording && !root.error && !root.conflictError && !!root.selected && root.candidateKey.length > 0 && (root.candidateMask !== root.selected.mask || root.candidateKey.toLowerCase() !== (root.selected.key || "").toLowerCase())
                 onClicked: root.service.run("shortcut", {binding: root.selectedId, mask: root.candidateMask, key: root.candidateKey})
             }
-            Action { text: "Cancel"; onClicked: { root.recording = false; root.selectedId = "" } }
+            Action { theme: root.theme; kit: root.kit; text: "Cancel"; onClicked: { root.recording = false; root.selectedId = "" } }
         }
-        Ui.PanelSeparator { Layout.fillWidth: true }
+        PanelSeparator { theme: root.theme; Layout.fillWidth: true }
     }
     Repeater {
         model: root.rows
         ChoiceRow {
+            theme: root.theme
+            kit: root.kit
             required property var modelData
             Layout.fillWidth: true
             title: modelData.label || ""

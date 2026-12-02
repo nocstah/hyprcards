@@ -1,14 +1,13 @@
 import QtQuick
 import Quickshell
-import qs.Commons
-import qs.Ui as Ui
 
 // One row the keyboard and the pointer share. Its highlight follows focus
-// only, as the host CursorSurface contract asks: real pointer movement,
-// filtered by the panel's PointerMoveGate, moves focus to the row instead of
-// painting a second highlight beside the keyboard's.
-Ui.CursorSurface {
+// only: real pointer movement, filtered by PointerMoveGate, moves focus to
+// the row instead of painting a second highlight beside the keyboard's.
+Item {
     id: root
+    property var theme: null
+    property var kit: null
     property string title: ""
     property string detail: ""
     property bool selected: false
@@ -22,33 +21,47 @@ Ui.CursorSurface {
     property bool followPointer: true
     signal activated()
     signal pointed()
-    implicitHeight: labels.implicitHeight + Style.space(16)
+
+    function sp(n) { return theme ? theme.space(n) : n }
+
+    implicitHeight: labels.implicitHeight + sp(16)
     activeFocusOnTab: true
-    current: selected
-    hasCursor: activeFocus
     opacity: enabled ? 1 : 0.45
+
     Accessible.role: checkable ? Accessible.RadioButton : Accessible.Button
     Accessible.checkable: checkable
     Accessible.checked: checkable && selected
     Accessible.name: title + (detail ? ", " + detail : "")
     Accessible.onPressAction: if (enabled) root.activated()
-    Keys.onReturnPressed: root.activated()
-    Keys.onEnterPressed: root.activated()
-    Keys.onSpacePressed: root.activated()
+
+    Keys.onReturnPressed: event => { if (enabled) { root.activated(); event.accepted = true } }
+    Keys.onEnterPressed: event => { if (enabled) { root.activated(); event.accepted = true } }
+    Keys.onSpacePressed: event => { if (enabled) { root.activated(); event.accepted = true } }
     onPointed: if (followPointer && !(pointerGate && pointerGate.paused) && !activeFocus) forceActiveFocus()
+
+    Loader {
+        id: surface
+        readonly property var control: root
+        readonly property var theme: root.theme
+        anchors.fill: parent
+        z: -1
+        sourceComponent: root.kit ? root.kit.cursorSurface : null
+    }
+
     Column {
         id: labels
-        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: Style.space(10) }
-        anchors.leftMargin: Style.space(root.showIcon ? 38 : 10)
-        spacing: Style.space(3)
-        Label { width: parent.width; text: root.title; font.bold: root.selected }
-        Label { width: parent.width; text: root.detail; visible: text.length > 0; font.pixelSize: Style.font.bodySmall }
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: root.sp(10) }
+        anchors.leftMargin: root.sp(root.showIcon ? 38 : 10)
+        spacing: root.sp(3)
+        Label { theme: root.theme; width: parent.width; text: root.title; font.bold: root.selected }
+        Label { theme: root.theme; width: parent.width; text: root.detail; visible: text.length > 0; font.pixelSize: root.theme ? root.theme.fontBodySmall : 11 }
     }
+
     Image {
         id: icon
         visible: root.showIcon
-        anchors { left: parent.left; leftMargin: Style.space(10); verticalCenter: parent.verticalCenter }
-        width: Style.space(20)
+        anchors { left: parent.left; leftMargin: root.sp(10); verticalCenter: parent.verticalCenter }
+        width: root.sp(20)
         height: width
         sourceSize.width: width * 2
         sourceSize.height: height * 2
@@ -64,17 +77,18 @@ Ui.CursorSurface {
             height: parent.height * 0.8
             visible: icon.status !== Image.Ready
             color: "transparent"
-            border.color: Color.popups.text
-            radius: Math.min(Style.cornerRadius, Style.space(2))
-            Rectangle { x: 1; y: Style.space(5); width: parent.width - 2; height: 1; color: Color.popups.text }
+            border.color: root.theme ? root.theme.popupText : "#e6e9ef"
+            radius: Math.min(root.theme ? root.theme.cornerRadius : 6, root.sp(2))
+            Rectangle { x: 1; y: root.sp(5); width: parent.width - 2; height: 1; color: root.theme ? root.theme.popupText : "#e6e9ef" }
         }
     }
+
     MouseArea {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.activated()
+        onClicked: if (root.enabled) root.activated()
         onPositionChanged: mouse => { if (!root.pointerGate || root.pointerGate.moved(root, mouse)) root.pointed() }
     }
 }

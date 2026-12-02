@@ -2,25 +2,37 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
-import qs.Commons
 
-// One owner for requests across monitors. The helper owns every window change.
+// Host-agnostic Hyprcards service: owns snapshots, Hyprflip JSON protocol 1
+// operations, Hyprland event refreshes, installer progress and optional
+// OmaRelay template lookups. Host adapters (Omarchy, Standalone) extend this
+// component to wire theme accent sync, package installation and IPC.
 Scope {
     id: root
-    property var shell: null
-    property var manifest: null
-    property string omarchyPath: ""
-    readonly property string pluginId: "io.github.nocstah.omacards"
-    readonly property string backend: Quickshell.env("OMACARDS_BACKEND") || (Quickshell.env("HOME") + "/.local/lib/hyprflip/control.py")
-    // The Hyprflip commit Install and Update fetch: the one this OmaCards
+    property string appName: "Hyprcards"
+    property string logTag: "hyprcards"
+    property string desktopName: "Hyprland"
+    property bool canInstallPackages: false
+    property var packageInstaller: null
+    property string missingNoticeText: canInstallPackages
+        ? "Hyprflip is not installed. Install it here; if build tools are missing, " + appName + " opens a terminal to install them."
+        : "Hyprflip is not installed. Install it here; if build tools are missing, " + appName + " lists the packages to install."
+    property string installingHintText: "You can close this panel. Installing continues in the background."
+
+    readonly property string backend: Quickshell.env("HYPRCARDS_BACKEND")
+        || Quickshell.env("OMACARDS_BACKEND")
+        || (Quickshell.env("HOME") + "/.local/lib/hyprflip/control.py")
+    // The Hyprflip commit Install and Update fetch: the one this Hyprcards
     // version is built and tested against. Keep it equal to the pin in README.md.
     readonly property string hyprflipPin: "3bc9b3cd083485d75561b22d5648ad5be85a787f"
     // The oldest Hyprflip release this panel works with. An install recording
     // this release or a later one is current, so Hyprflip-only releases need no
-    // OmaCards change. Raise it only when the panel needs newer backend behavior.
+    // Hyprcards change. Raise it only when the panel needs newer backend behavior.
     readonly property string hyprflipMinimum: "0.3.0-rc.23"
-    readonly property string hyprflipSource: Quickshell.env("HOME") + "/.local/share/omacards/hyprflip"
-    readonly property string installer: Quickshell.env("OMACARDS_INSTALLER") || Qt.resolvedUrl("install_hyprflip.py").toString().replace(/^file:\/\//, "")
+    property string hyprflipSource: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/hyprcards/hyprflip"
+    readonly property string installer: Quickshell.env("HYPRCARDS_INSTALLER")
+        || Quickshell.env("OMACARDS_INSTALLER")
+        || Qt.resolvedUrl("install_hyprflip.py").toString().replace(/^file:\/\//, "")
     // ready, missing (no helper answered), outdated (old protocol, or a
     // recorded install older than hyprflipMinimum) or unloaded (core not loaded).
     property string hyprflipState: "ready"
@@ -30,7 +42,7 @@ Scope {
     // navigation event); the finished notice then says where to turn them off.
     property bool installNavigation: false
     // Build packages Hyprflip's bootstrap reported missing. Only these names
-    // may be installed, through Omarchy's own terminal and package helper.
+    // may be passed to a host package installer.
     readonly property var buildPackages: ["cmake", "ninja", "pkgconf", "gcc", "binutils", "git", "python", "lua", "lua54", "libglvnd"]
     property var missingPackages: []
     property bool awaitingPackages: false
@@ -67,10 +79,10 @@ Scope {
     property bool snapshotTimedOut: false
     property int accentTimeout: 10000
     signal freshOpen()
-    // OmaRelay's card templates (OmaRelay docs/workspace-browsers.md, "Templates in OmaCards"): optional. With no
-    // OmaRelay, or one without library contract 1, templates stays null and the page is as before. Tests point
-    // omarelay at tests/fake-omarelay.py and shorten the two time limits.
-    property string omarelay: Quickshell.env("OMACARDS_OMARELAY")
+    // OmaRelay's card templates: optional. With no OmaRelay, or one without library
+    // contract 1, templates stays null and the page is as before.
+    property string omarelay: Quickshell.env("HYPRCARDS_OMARELAY")
+        || Quickshell.env("OMACARDS_OMARELAY")
         || ((Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/omarelay/current/scripts/ovis.py")
     property var templates: null          // the accepted list answer, or null
     property var templateApplying: null   // {name, label} while an apply runs
@@ -82,10 +94,16 @@ Scope {
     readonly property bool refreshing: snapshotProcess.running
     readonly property var cardsHere: (snapshot.cards || []).filter(c => context && c.workspace === context.workspace)
     readonly property var currentCard: cardsHere.find(c => c.key === selectedKey) || null
-    // The accent ring follows the Omarchy theme; Hyprflip only stores a color.
-    readonly property string accentHex: "#" + [Color.accent.r, Color.accent.g, Color.accent.b]
-        .map(c => Math.max(0, Math.min(255, Math.round((c || 0) * 255))).toString(16).padStart(2, "0")).join("").toUpperCase()
-    onAccentHexChanged: accentSync.restart()
+    // Host adapters bind this to the active theme's accent (#RRGGBB) so Hyprflip's
+    // accent ring follows theme changes. Empty disables automatic syncing.
+    property string accentHex: ""
+    onAccentHexChanged: if (accentHex) accentSync.restart()
+
+    function colorToHex(color) {
+        if (!color) return ""
+        return "#" + [color.r, color.g, color.b]
+            .map(c => Math.max(0, Math.min(255, Math.round((c || 0) * 255))).toString(16).padStart(2, "0")).join("").toUpperCase()
+    }
 
     // Orders releases such as 0.3.0-rc.13 < 0.3.0-rc.16 < 0.3.0; null if malformed.
     function compareReleases(a, b) {
@@ -142,7 +160,7 @@ Scope {
             return null
         }
     }
-    // A protocol code for the one log line OmaCards writes: never anything else from OmaRelay's output.
+    // A protocol code for the one log line written: never anything else from OmaRelay's output.
     function templateCode(answer) {
         return answer && typeof answer.code === "string" && /^[a-z_]{1,40}$/.test(answer.code) ? " " + answer.code : ""
     }
@@ -158,7 +176,7 @@ Scope {
         if (templateApplyProcess.running || templateApplying !== null || !templates || !c || !templateArgsValid(c.id, c.token, c.spaceId)) return
         templateApplying = {name: c.name, label: c.spaceLabel}
         dismiss()
-        // KeyboardPanel releases its grab as soon as open becomes false, as for a handoff.
+        // The popup releases its grab as soon as open becomes false, as for a handoff.
         Qt.callLater(function() {
             templateApplyProcess.command = ["python3", root.omarelay, "workspace-browsers", "cards", "template", "apply", c.id,
                                             "--space", c.spaceId, "--token", c.token, "--json", "--notify"]
@@ -190,11 +208,11 @@ Scope {
             snapshot = {available: false, cards: [], saved: [], capabilities: {}}
             hyprflipState = "missing"
             if (exitCode && stderrText && stderrText.indexOf("No such file or directory") < 0)
-                console.warn("[omacards] snapshot exit " + exitCode + ": " + stderrText.slice(0, 2000))
+                console.warn("[" + root.logTag + "] snapshot exit " + exitCode + ": " + stderrText.slice(0, 2000))
             if (!keepInstallError) {
                 // Expected on first use, so it is a next step rather than an error.
                 failed = false
-                notice = "Hyprflip is not installed. Install it here; if build tools are missing, OmaCards opens a terminal to install them."
+                notice = root.missingNoticeText
             }
             return revealPending()
         }
@@ -205,7 +223,7 @@ Scope {
                 hyprflipState = "outdated"
                 if (!keepInstallError) {
                     failed = false
-                    notice = "This OmaCards needs a newer Hyprflip. Update it here."
+                    notice = "This " + root.appName + " needs a newer Hyprflip. Update it here."
                 }
                 return revealPending()
             }
@@ -229,7 +247,7 @@ Scope {
                 failed = true
                 notice = "The Hyprflip helper did not answer. Reinstall Hyprflip here."
             }
-            console.warn("[omacards] " + error)
+            console.warn("[" + root.logTag + "] " + error)
         }
         revealPending()
     }
@@ -300,7 +318,7 @@ Scope {
                 installOk = message.ok === true
             }
         } catch (error) {
-            console.warn("[omacards] installer: " + error)
+            console.warn("[" + root.logTag + "] installer: " + error)
         }
     }
     function packagesFrom(fix) {
@@ -308,14 +326,8 @@ Scope {
         const names = match ? match[1].split(" ") : []
         return names.length > 0 && names.every(n => buildPackages.indexOf(n) >= 0) ? names : []
     }
-    // The password is typed in a visible Omarchy terminal; OmaCards itself
-    // never runs sudo. The launcher returns at once, so watch for the result.
     function installPackages() {
-        if (busy || missingPackages.length === 0) return
-        packageLauncher.command = ["omarchy-launch-floating-terminal-with-presentation", "omarchy-pkg-add " + missingPackages.join(" ")]
-        packageLauncher.running = true
-        awaitingPackages = true
-        packageDeadline.restart()
+        if (packageInstaller) packageInstaller()
     }
     function cardAction(action, extra, returning) {
         if (!currentCard) return
@@ -355,7 +367,7 @@ Scope {
             if (message.type === "handoff") {
                 if (quiet) { operationProcess.write(JSON.stringify({resume: message.id}) + "\n"); return }
                 if (owner) owner.dismiss()
-                // KeyboardPanel releases its grab as soon as open becomes false.
+                // Popup releases its grab as soon as open becomes false.
                 Qt.callLater(function() {
                     if (root.busy && !root.cancelled) operationProcess.write(JSON.stringify({resume: message.id}) + "\n")
                 })
@@ -377,10 +389,23 @@ Scope {
             } else throw new Error("Unknown helper response")
         } catch (error) {
             failed = true
-            notice = "The card helper sent a reply OmaCards cannot read. Try again; if it keeps happening, update Hyprflip."
+            notice = "The card helper sent a reply " + root.appName + " cannot read. Try again; if it keeps happening, update Hyprflip."
             cancel()
             returnToPanel = !quiet
-            console.warn("[omacards] " + error)
+            console.warn("[" + root.logTag + "] " + error)
+        }
+    }
+    function statusObject() {
+        return {
+            available: root.snapshot.available === true,
+            opened: root.owner ? root.owner.opened : false,
+            busy: root.busy,
+            page: root.page,
+            cards: (root.snapshot.cards || []).length,
+            saved: (root.snapshot.saved || []).length,
+            error: root.failed ? root.notice : "",
+            templates: root.templates ? root.templates.templates.length : -1,
+            applying: root.templateApplying !== null
         }
     }
     Process {
@@ -399,34 +424,9 @@ Scope {
                     ? "Hyprflip is installed. Super+Shift+arrows and Super+Shift+1…0 now move a whole card; turn this off in Settings."
                     : "Hyprflip is installed.")
                 : failure ? failure.title + " failed." : "Installing Hyprflip stopped unexpectedly."
-            if (!ok) console.warn("[omacards] installer exit " + exitCode + ": " + installErrors.text.slice(0, 2000))
+            if (!ok) console.warn("[" + root.logTag + "] installer exit " + exitCode + ": " + installErrors.text.slice(0, 2000))
             Qt.callLater(function() { root.refresh(false) })
         }
-    }
-    Process { id: packageLauncher }
-    Process {
-        id: packageCheck
-        onExited: (exitCode, exitStatus) => {
-            if (exitCode !== 0 || !root.awaitingPackages || root.busy || root.refreshing) return
-            root.awaitingPackages = false
-            packageDeadline.stop()
-            root.installHyprflip()
-        }
-    }
-    // Only while the panel is open and waiting on the terminal.
-    Timer {
-        interval: 2000
-        repeat: true
-        running: root.awaitingPackages && root.owner !== null && root.owner.opened && !root.busy
-        onTriggered: if (!packageCheck.running) {
-            packageCheck.command = ["pacman", "-Q"].concat(root.missingPackages)
-            packageCheck.running = true
-        }
-    }
-    Timer {
-        id: packageDeadline
-        interval: 600000
-        onTriggered: root.awaitingPackages = false
     }
     Process {
         id: snapshotProcess
@@ -442,7 +442,7 @@ Scope {
             }
             if (root.snapshotTimedOut) {
                 root.snapshotTimedOut = false
-                console.warn("[omacards] snapshot timed out")
+                console.warn("[" + root.logTag + "] snapshot timed out")
                 if (root.pendingOwner) {
                     root.failed = true
                     root.notice = "The Hyprflip helper did not answer in time. Try again."
@@ -471,7 +471,7 @@ Scope {
                 root.failed = true
                 root.notice = "The card helper stopped before finishing. Try again."
                 root.returnToPanel = !wasQuiet
-                console.warn("[omacards] helper exit " + exitCode + ": " + operationErrors.text.slice(0, 2000))
+                console.warn("[" + root.logTag + "] helper exit " + exitCode + ": " + operationErrors.text.slice(0, 2000))
             }
             root.question = null
             root.opening = null
@@ -494,7 +494,7 @@ Scope {
             const answer = root.templateAnswer(templatesOutput.text)
             // An OmaRelay without library contract 1 answers without "library": the section stays absent, silently.
             if (answer && answer.ok === true && answer.library === 1 && Array.isArray(answer.templates)) root.templates = answer
-            else if (exitCode !== 0 || !answer) console.warn("[omacards] templates: list exit " + exitCode + root.templateCode(answer))
+            else if (exitCode !== 0 || !answer) console.warn("[" + root.logTag + "] templates: list exit " + exitCode + root.templateCode(answer))
         }
     }
     Timer { id: templatesDeadline; interval: root.templatesTimeout; onTriggered: if (templatesProcess.running) templatesProcess.signal(15) }
@@ -508,9 +508,9 @@ Scope {
             root.templateApplying = null
             if (answer) {
                 // OmaRelay has put its own sentence on the desktop, for success or refusal.
-                if (answer.ok !== true) console.warn("[omacards] templates: apply exit " + exitCode + root.templateCode(answer))
+                if (answer.ok !== true) console.warn("[" + root.logTag + "] templates: apply exit " + exitCode + root.templateCode(answer))
             } else {
-                console.warn("[omacards] templates: apply exit " + exitCode)
+                console.warn("[" + root.logTag + "] templates: apply exit " + exitCode)
                 root.failed = true
                 root.notice = "OmaRelay did not say whether “" + applied.name + "” was applied to " + applied.label + ". Look at its card before you try again."
                 // Back to the Cards page with the notice, unless the person went elsewhere.
@@ -533,6 +533,7 @@ Scope {
         id: accentSync
         interval: 400
         onTriggered: {
+            if (!root.accentHex) return
             if (accentProcess.running) { restart(); return }
             accentProcess.command = ["python3", root.backend, "accent-color", "--color", root.accentHex]
             accentProcess.running = true
@@ -572,22 +573,7 @@ Scope {
             if (["openwindow", "closewindow", "movewindowv2", "workspacev2", "configreloaded"].indexOf(event.name) >= 0) eventRefresh.restart()
         }
     }
-    IpcHandler {
-        target: "omacards"
-        function status(): string {
-            return JSON.stringify({available: root.snapshot.available === true, opened: root.owner ? root.owner.opened : false,
-                                   busy: root.busy, page: root.page, cards: (root.snapshot.cards || []).length,
-                                   saved: (root.snapshot.saved || []).length, error: root.failed ? root.notice : "",
-                                   templates: root.templates ? root.templates.templates.length : -1, applying: root.templateApplying !== null})
-        }
-        function close(): void { root.dismiss() }
-        function open(page: string): string {
-            if (!root.shell) return "unavailable"
-            root.requestedPage = ["cards", "library", "edit", "settings", "motion", "shortcuts"].indexOf(page) >= 0 ? page : "cards"
-            return root.shell.summon(root.pluginId, "") ? "ok" : "unavailable"
-        }
-    }
-    Component.onCompleted: accentSync.restart()
+    Component.onCompleted: if (accentHex) accentSync.restart()
     // A template list or apply is left to finish: OmaRelay writes its profile atomically, under its own lock.
     Component.onDestruction: {
         if (operationProcess.running) {

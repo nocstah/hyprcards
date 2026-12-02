@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Pin a Hyprflip release, and release OmaCards, each in one command.
+"""Pin a Hyprflip release, and release Hyprcards (including the OmaCards plugin), each in one command.
 
   python3 tools/release.py pin v0.3.0-rc.27 [--commit SHA] [--note TEXT] [--minimum 0.3.0-rc.27] [--no-render]
                                    [--trailer TEXT]... [--dry-run]
   python3 tools/release.py release 0.2.0-rc.32 [--date YYYY-MM-DD] [--trailer TEXT]... [--dry-run]
 
-pin moves every place that names the tested Hyprflip to that release: the commit in Service.qml and README.md,
+pin moves every place that names the tested Hyprflip to that release: the commit in hyprcards/CardsService.qml and README.md,
 the release README.md was tested with, the installer fixtures, and a CHANGELOG.md entry under Unreleased (with
 --note's words). It finds the tag's commit on GitHub unless --commit gives it. --minimum also raises the oldest
-Hyprflip the panel accepts, in Service.qml and the README's three sentences that state it. Then it runs
-tests/pin_check.py, tests/installer_test.py and tests/render.py (about half a minute; --no-render skips it) and
-commits "Pin Hyprflip to <version>".
+Hyprflip the panel accepts, in hyprcards/CardsService.qml and the README's three sentences that state it. Then it runs
+tests/pin_check.py, tests/installer_test.py, tests/cli_test.py (when present), tests/render.py and
+tests/render-standalone.py (--no-render skips the render checks) and commits "Pin Hyprflip to <version>".
 
 release turns Unreleased into the version's heading, names the version in README.md and manifest.json, checks
-the pin, installer, behavioral tests and the plugin (omarchy plugin validate, when it is there), and commits
-"Release OmaCards <version>".
+the pin, installer, CLI, behavioral tests and the plugin (omarchy plugin validate, when it is there), and commits
+"Release Hyprcards <version>".
 
 Both refuse while tracked files have changes, and push nothing. --dry-run prints what would change. --trailer
 adds a trailer to the commit, such as "Co-Authored-By: Name <address>"; repeat it for more.
@@ -31,6 +31,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = 'https://github.com/nocstah/hyprflip.git'
+SERVICE_PATH = 'hyprcards/CardsService.qml'
 RELEASE = re.compile(r'\d+\.\d+\.\d+(?:-rc\.\d+)?')
 
 
@@ -87,22 +88,22 @@ def tag_commit(tag, given):
 
 
 def pin_edits(version, commit, note, minimum):
-    service, readme = read('Service.qml'), read('README.md')
+    service, readme = read(SERVICE_PATH), read('README.md')
     pin_match = re.search(r'hyprflipPin: "([0-9a-f]{40})"', service)
     min_match = re.search(r'hyprflipMinimum: "([^"]+)"', service)
     if not pin_match or not min_match:
-        raise Refused('Service.qml does not declare hyprflipPin and hyprflipMinimum')
+        raise Refused(f'{SERVICE_PATH} does not declare hyprflipPin and hyprflipMinimum')
     old = pin_match.group(1)
     tested = re.search(r'and was tested with Hyprflip (\S+)\.\n', readme)
     if not tested:
         raise Refused('README.md does not say which Hyprflip it was tested with')
     if old == commit:
-        raise Refused(f'OmaCards pins {commit} already')
+        raise Refused(f'Hyprcards pins {commit} already')
     current = min_match.group(1)
     service = service.replace(old, commit)
     readme = readme.replace(old, commit).replace(tested.group(0), f'and was tested with Hyprflip {version}.\n')
     if minimum and minimum != current:
-        service = once(service, f'hyprflipMinimum: "{current}"', f'hyprflipMinimum: "{minimum}"', 'Service.qml')
+        service = once(service, f'hyprflipMinimum: "{current}"', f'hyprflipMinimum: "{minimum}"', SERVICE_PATH)
         readme = once(readme, f'**Hyprflip {current} or later**', f'**Hyprflip {minimum} or later**', 'README.md')
         readme = once(readme, f'- Hyprflip {current} or later;', f'- Hyprflip {minimum} or later;', 'README.md')
         readme = once(readme, f'older\nthan {current},', f'older\nthan {minimum},', 'README.md')
@@ -111,8 +112,10 @@ def pin_edits(version, commit, note, minimum):
     # The link stays whole on the first line, as the earlier entries have it.
     entry = (f'- Pin Hyprflip to [`v{version}`](https://github.com/nocstah/hyprflip/releases/tag/v{version})\n' +
              wrap(f'(`{commit}`).' + (f' {note.strip()}' if note else '') + f' {accepted}', '  ', '  '))
-    edits = {'Service.qml': service, 'README.md': readme, 'CHANGELOG.md': unreleased(read('CHANGELOG.md'), entry)}
-    for path in ('tests/fake-installer.py', 'tests/render.qml'):
+    edits = {SERVICE_PATH: service, 'README.md': readme, 'CHANGELOG.md': unreleased(read('CHANGELOG.md'), entry)}
+    for path in ('tests/fake-installer.py', 'tests/render.qml', 'tests/render-standalone.qml'):
+        if not (ROOT / path).is_file():
+            continue
         text = read(path)
         # The installer's download step, as each fixture quotes it.
         named = re.compile(rf'Hyprflip v{re.escape(tested.group(1))}(?=[\'"])')
@@ -123,7 +126,7 @@ def pin_edits(version, commit, note, minimum):
 
 
 def readme_version_line(version):
-    return f'This is the **{version} preview**' if '-rc.' in version else f'This is **OmaCards {version}**'
+    return f'This is the **{version} preview**' if '-rc.' in version else f'This is **Hyprcards {version}**'
 
 
 def release_edits(version, date):
@@ -133,7 +136,7 @@ def release_edits(version, date):
         raise Refused('CHANGELOG.md has no "## Unreleased" section with entries')
     previous = json.loads(manifest)['version']
     if version == previous:
-        raise Refused(f'OmaCards is already at {version}')
+        raise Refused(f'Hyprcards is already at {version}')
     return {'CHANGELOG.md': once(changelog, '## Unreleased\n', f'## {version} — {date}\n', 'CHANGELOG.md'),
             'README.md': once(readme, readme_version_line(previous), readme_version_line(version), 'README.md'),
             'manifest.json': once(manifest, f'"version": "{previous}"', f'"version": "{version}"', 'manifest.json')}
@@ -169,10 +172,10 @@ def main():
     pin.add_argument('--commit', help="the tag's commit, instead of asking GitHub")
     pin.add_argument('--note', default='', help='what the release brings, for the changelog entry and the commit')
     pin.add_argument('--minimum', help='raise the oldest Hyprflip release the panel accepts')
-    pin.add_argument('--no-render', action='store_true', help='skip tests/render.py')
+    pin.add_argument('--no-render', action='store_true', help='skip render checks')
     pin.add_argument('--trailer', action='append', default=[], help='a commit trailer, such as Co-Authored-By: …')
     pin.add_argument('--dry-run', action='store_true')
-    release = commands.add_parser('release', help='release OmaCards')
+    release = commands.add_parser('release', help='release Hyprcards')
     release.add_argument('version', help='such as 0.2.0-rc.32')
     release.add_argument('--date', default=datetime.date.today().isoformat())
     release.add_argument('--trailer', action='append', default=[], help='a commit trailer, such as Co-Authored-By: …')
@@ -181,14 +184,20 @@ def main():
     try:
         if run('git', 'status', '--porcelain', '--untracked-files=no'):
             raise Refused('commit or stash the changes to tracked files first')
-        tests = [sys.executable, 'tests/pin_check.py'], [sys.executable, 'tests/installer_test.py']
+        tests = [[sys.executable, 'tests/pin_check.py'], [sys.executable, 'tests/installer_test.py']]
+        if (ROOT / 'tests/cli_test.py').is_file():
+            tests.append([sys.executable, 'tests/cli_test.py'])
         if args.command == 'pin':
             version = args.tag.removeprefix('v')
             if not RELEASE.fullmatch(version) or args.minimum and not RELEASE.fullmatch(args.minimum):
                 raise Refused('give releases such as v0.3.0-rc.27')
             edits = pin_edits(version, tag_commit('v' + version, args.commit), args.note, args.minimum)
             message = f'Pin Hyprflip to {version}' + (f'\n\n{wrap(args.note, "", "", 72)}' if args.note else '')
-            render = [] if args.no_render else [[sys.executable, 'tests/render.py']]
+            render = []
+            if not args.no_render:
+                render.append([sys.executable, 'tests/render.py'])
+                if (ROOT / 'tests/render-standalone.py').is_file():
+                    render.append([sys.executable, 'tests/render-standalone.py'])
             done = apply(edits, args.dry_run, [*tests, *render], message, args.trailer)
         else:
             version = args.version.removeprefix('v')
@@ -197,7 +206,7 @@ def main():
             validate = [['omarchy', 'plugin', 'validate', '.']] if shutil.which('omarchy') else []
             behavior = [[sys.executable, 'tests/behavior_test.py']] if (ROOT / 'tests/behavior_test.py').is_file() else []
             done = apply(release_edits(version, args.date), args.dry_run, [*tests, *behavior, *validate],
-                         f'Release OmaCards {version}', args.trailer)
+                         f'Release Hyprcards {version}', args.trailer)
     except Refused as error:
         print(f'Nothing changed: {error}', file=sys.stderr)
         return 1

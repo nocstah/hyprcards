@@ -1,0 +1,15 @@
+Action 1.0 Action.qml
+CardsContent 1.0 CardsContent.qml
+CardsService 1.0 CardsService.qml
+ChoiceRow 1.0 ChoiceRow.qml
+DefaultTheme 1.0 DefaultTheme.qml
+KeyField 1.0 KeyField.qml
+Label 1.0 Label.qml
+Notice 1.0 Notice.qml
+OptionGroup 1.0 OptionGroup.qml
+PanelKeyCatcher 1.0 PanelKeyCatcher.qml
+PanelSeparator 1.0 PanelSeparator.qml
+PointerMoveGate 1.0 PointerMoveGate.qml
+SectionHeader 1.0 SectionHeader.qml
+ShortcutsContent 1.0 ShortcutsContent.qml
+ToggleRow 1.0 ToggleRow.qml

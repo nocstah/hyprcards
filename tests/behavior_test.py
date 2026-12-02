@@ -66,7 +66,8 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui as Ui
-import "Cards" as Cards
+import "hyprcards" as Hyprcards
+import "omarchy" as Cards
 
 ShellRoot {
     id: harness
@@ -123,6 +124,8 @@ ShellRoot {
     }
 
     Cards.Service { id: service; snapshotTimeout: 400 }
+    Cards.OmarchyTheme { id: omarchyTheme }
+    Cards.OmarchyKit { id: omarchyKit }
 
     QtObject {
         id: fakeOwner
@@ -139,32 +142,40 @@ ShellRoot {
         color: Commons.Color.popups.background
 
         // Isolated widget tests (Action, KeyField, ChoiceRow)
-        Ui.PanelKeyCatcher {
+        Hyprcards.PanelKeyCatcher {
             id: isolatedCatcher
             width: 400; height: 200
             onMoveRequested: harness.keyCatcherMoves++
             Column {
-                Cards.Action {
+                Hyprcards.Action {
                     id: testAction
+                    theme: omarchyTheme
+                    kit: omarchyKit
                     text: "Toggle"
                     onClicked: harness.actionClicks++
                 }
-                Cards.KeyField {
+                Hyprcards.KeyField {
                     id: digitsField
+                    theme: omarchyTheme
+                    kit: omarchyKit
                     width: 200
                     text: "420"
                     inputMethodHints: Qt.ImhDigitsOnly
                     onTextEdited: harness.keyFieldEdits++
                 }
-                Cards.ChoiceRow {
+                Hyprcards.ChoiceRow {
                     id: noIconRow
+                    theme: omarchyTheme
+                    kit: omarchyKit
                     width: 200
                     title: "Plain"
                     showIcon: false
                     appIcon: "firefox"
                 }
-                Cards.ChoiceRow {
+                Hyprcards.ChoiceRow {
                     id: encodedIconRow
+                    theme: omarchyTheme
+                    kit: omarchyKit
                     width: 200
                     title: "Custom"
                     showIcon: true
@@ -174,10 +185,12 @@ ShellRoot {
         }
 
         // Full panel content
-        Cards.CardsContent {
+        Hyprcards.CardsContent {
             id: content
             anchors.fill: parent
             service: service
+            theme: omarchyTheme
+            kit: omarchyKit
         }
 
         TestCase { id: tc; when: windowShown }
@@ -421,10 +434,10 @@ def main():
         root = Path(directory)
         for name in ('Ui', 'Commons'):
             (root / name).symlink_to('/usr/share/omarchy/shell/' + name)
-        for name in ('Cards', 'runtime', 'config', 'cache'):
+        for name in ('runtime', 'config', 'cache'):
             (root / name).mkdir(mode=0o700)
-        for source in PROJECT.glob('*.qml'):
-            shutil.copy2(source, root / 'Cards' / source.name)
+        shutil.copytree(PROJECT / 'hyprcards', root / 'hyprcards')
+        shutil.copytree(PROJECT / 'omarchy', root / 'omarchy')
         backend = root / 'fake-backend.py'
         backend.write_text(FAKE_BACKEND)
         installer = root / 'fake-installer.py'

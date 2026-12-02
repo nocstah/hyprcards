@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell.Wayland
 import qs.Ui as Ui
 import qs.Commons
+import "../hyprcards" as Hyprcards
 
 Ui.Panel {
     id: root
@@ -13,6 +14,8 @@ Ui.Panel {
     readonly property Item contentView: content
     function reveal() { controller.show(); Qt.callLater(content.focusEntry) }
     function close() { if (service) service.dismiss(); else controller.hide() }
+    OmarchyTheme { id: omarchyTheme }
+    OmarchyKit { id: omarchyKit }
     Ui.KeyboardPanel {
         id: popup
         anchorItem: root.anchorItem
@@ -33,10 +36,12 @@ Ui.Panel {
         focusTarget: content
         contentWidth: popup.fittedContentWidth(Style.space(440))
         contentHeight: popup.fittedContentHeight(content.implicitHeight, Style.space(680))
-        CardsContent {
+        Hyprcards.CardsContent {
             id: content
             anchors.fill: parent
             service: root.service
+            theme: omarchyTheme
+            kit: omarchyKit
             onCloseRequested: root.close()
         }
     }

@@ -1,6 +1,6 @@
 ---
-name: OmaCards
-description: A compact native Omarchy popup for operating Hyprflip cards.
+name: Hyprcards
+description: A compact Quickshell popup for operating Hyprflip cards on Hyprland (standalone) and Omarchy (OmaCards).
 typography:
   headline:
     fontFamily: "monospace"
@@ -29,29 +29,32 @@ components:
     typography: "{typography.body}"
 ---
 
-# Design System: OmaCards
+# Design System: Hyprcards & OmaCards
 
 ## Overview
 
-**Creative North Star: "Omarchy's native card controls"**
+**Creative North Star: "Native desktop card controls"**
 
-OmaCards is an Operate surface: a compact bar popup for choosing a saved card,
-acting on a running card, editing its two faces, and adjusting shared motion.
-Its visual authority is the installed Omarchy shell. It inherits the user's
-current theme, font alias, control states, and popup geometry; it introduces no
-independent brand palette or display typography. This follows the confirmed
-direction in [PRODUCT.md](PRODUCT.md).
+Hyprcards is an Operate surface built as a shared host-agnostic Quickshell
+module (`hyprcards/`) with two host adapters:
+
+- **OmaCards (`omarchy/`):** binds every visual token and control primitive live
+  to Omarchy's `qs.Commons` and `qs.Ui` via `OmarchyTheme` and `OmarchyKit`,
+  preserving the Native Binding Rule below with zero decorative overrides.
+- **Standalone Hyprcards (`standalone/`):** renders a calm, neutral dark/light
+  floating layer-shell popup via `StandaloneTheme` and `StandaloneKit`,
+  following system color scheme, Hyprland's active border color for accent, and
+  optional `~/.config/hyprcards/config.json` overrides.
 
 The surface is dense, text-led, and explicit about its targets. Front and Back
 stay understandable through names, app lists, small layout diagrams, and the
 word “Showing.” App icons support recognition. Navigation, choices, progress,
-and errors occupy the same native popup rather than creating another visual
-layer.
+and errors occupy the same popup rather than creating another visual layer.
 
 **Key Characteristics:**
 
-- Live Omarchy theme and font bindings.
-- Compact, scrollable controls anchored to the invoking bar and screen.
+- Live host bindings (`OmarchyTheme`/`OmarchyKit` on Omarchy; `StandaloneTheme`/`StandaloneKit` on standalone Hyprland).
+- Compact, scrollable controls anchored to the invoking bar or configured screen corner.
 - Plain text, recognizable app icons, and small structural diagrams.
 - Shared pointer and keyboard state treatments with explicit action targets.
 

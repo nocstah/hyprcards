@@ -1,0 +1,13 @@
+{
+  "theme": "auto",
+  "accent": "hyprland",
+  "position": "top-right",
+  "margin": 12,
+  "width": 440,
+  "maxHeight": 680,
+  "cornerRadius": 8,
+  "fontFamily": "monospace",
+  "fontSize": 12,
+  "spacingScale": 1.0,
+  "layer": "overlay"
+}

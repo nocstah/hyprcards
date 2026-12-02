@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch the Hyprflip commit OmaCards is pinned to and run its bootstrap.
+"""Fetch the Hyprflip commit Hyprcards is pinned to and run its bootstrap.
 
 Usage: install_hyprflip.py <40-character commit> <source directory>
 
@@ -48,7 +48,7 @@ def download(pin, source):
         source.parent.mkdir(parents=True, exist_ok=True)
         git('clone', '--no-checkout', '--quiet', REPOSITORY, str(source))
     elif git('status', '--porcelain', '--untracked-files=no', cwd=source):
-        raise RuntimeError(f'{source} has local changes; OmaCards will not overwrite them')
+        raise RuntimeError(f'{source} has local changes; Hyprcards will not overwrite them')
     if git('remote', 'get-url', 'origin', cwd=source) != REPOSITORY:
         raise RuntimeError(f'{source} does not track {REPOSITORY}')
     git('fetch', '--quiet', '--tags', 'origin', cwd=source)
@@ -56,7 +56,7 @@ def download(pin, source):
     if git('rev-parse', 'HEAD', cwd=source) != pin:
         raise RuntimeError('The checkout does not match the pinned commit')
     if not (source / 'scripts/bootstrap.py').is_file():
-        raise RuntimeError('The pinned Hyprflip has no bootstrap; update OmaCards')
+        raise RuntimeError('The pinned Hyprflip has no bootstrap; update Hyprcards')
     try:
         return git('describe', '--tags', '--exact-match', cwd=source)
     except RuntimeError:
@@ -80,7 +80,7 @@ def bootstrap_arguments(source, new):
 
 def main():
     if len(sys.argv) != 3 or not re.fullmatch(r'[0-9a-f]{40}', sys.argv[1]):
-        emit(event='step', id='download', title=TITLE, status='failed', detail='OmaCards passed an invalid Hyprflip pin')
+        emit(event='step', id='download', title=TITLE, status='failed', detail='Hyprcards passed an invalid Hyprflip pin')
         emit(event='done', ok=False)
         return 2
     pin, source = sys.argv[1], Path(sys.argv[2]).expanduser()

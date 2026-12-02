@@ -4,14 +4,14 @@
   "name": "OmaCards",
   "version": "0.2.0-rc.38",
   "author": "nocstah",
-  "description": "Group related apps into reusable, two-sided cards that flip in the same desktop space. Put an editor and terminal on the front and a browser preview on the back, or email opposite WhatsApp and Telegram. Create and edit cards from the bar, save layouts, reopen apps and assign cards to workspaces. Up to five apps per side, floating and fullscreen cards, unfold, drag-to-add and custom shortcuts. Works on Omarchy’s default dwindle layout. Requires a separate Hyprflip installation.",
+  "description": "Omarchy bar interface powered by Hyprcards and Hyprflip. Group related apps into reusable, two-sided cards that flip in the same desktop space. Put an editor and terminal on the front and a browser preview on the back, or email opposite WhatsApp and Telegram. Create and edit cards from the bar, save layouts, reopen apps and assign cards to workspaces. Up to five apps per side, floating and fullscreen cards, unfold, drag-to-add and custom shortcuts. Works on Omarchy’s default dwindle layout. Requires a separate Hyprflip installation.",
   "kinds": [
     "service",
     "bar-widget"
   ],
   "entryPoints": {
-    "service": "Service.qml",
-    "barWidget": "BarWidget.qml"
+    "service": "omarchy/Service.qml",
+    "barWidget": "omarchy/BarWidget.qml"
   },
   "barWidget": {
     "displayName": "OmaCards",

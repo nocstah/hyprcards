@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-rc.38 — 2026-12-02
 
 - Keyboard and shortcut recording: pressing Space on an action button now
   activates it once instead of twice; recording a shortcut accepts Space,

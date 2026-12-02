@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Pin Hyprflip to [`v0.3.0-rc.31`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.31)
+  (`3bc9b3cd083485d75561b22d5648ad5be85a787f`). Hyprflip 0.3.0-rc.23 or later
+  still counts as current.
+
 ## 0.2.0-rc.38 — 2026-12-02
 
 - Keyboard and shortcut recording: pressing Space on an action button now

@@ -14,7 +14,7 @@ Scope {
     readonly property string backend: Quickshell.env("OMACARDS_BACKEND") || (Quickshell.env("HOME") + "/.local/lib/hyprflip/control.py")
     // The Hyprflip commit Install and Update fetch: the one this OmaCards
     // version is built and tested against. Keep it equal to the pin in README.md.
-    readonly property string hyprflipPin: "ace8e30980681a3346907a67ad12f90e5f64acaf"
+    readonly property string hyprflipPin: "3bc9b3cd083485d75561b22d5648ad5be85a787f"
     // The oldest Hyprflip release this panel works with. An install recording
     // this release or a later one is current, so Hyprflip-only releases need no
     // OmaCards change. Raise it only when the panel needs newer backend behavior.

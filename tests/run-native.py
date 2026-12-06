@@ -40,7 +40,7 @@ try:
     status = json.loads(ctl('hyprflip', 'status'))
     assert status['native_cards'], 'Use a Hyprflip core with native cards'
 
-    workspace = max(w['id'] for w in json.loads(ctl('-j', 'workspaces'))) + 20
+    workspace = max((w['id'] for w in json.loads(ctl('-j', 'workspaces')) if isinstance(w.get('id'), int)), default=0) + 20
     ctl('eval', f'hl.monitor({{output="{output}",mode="1920x1080@60",position="2000x0",scale=1}}); '
                f'hl.workspace_rule({{workspace="{workspace}",monitor="{output}",layout="{layout}"}})')
     # Through an NVIDIA GPU the nested compositor cannot allocate a headless

@@ -132,7 +132,7 @@ Updating the panel alone does not update the compositor library.
 
 ## Requirements
 
-This is the **0.2.0-rc.40 preview**. It needs **Hyprflip 0.3.0-rc.23 or later**
+This is the **0.2.0-rc.41 preview**. It needs **Hyprflip 0.3.0-rc.23 or later**
 and was tested with Hyprflip 0.3.0-rc.33.
 
 - **Standalone Hyprland:** Hyprland (dwindle layout) + Quickshell (0.3+) + Python 3.

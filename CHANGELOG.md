@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-rc.41 — 2026-12-10
 
 - Pin Hyprflip to [`v0.3.0-rc.33`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.33)
   (`5f4d2fbcb0679f901ac9150a97302f9522a25abd`). Ported Hyprflip to Hyprland

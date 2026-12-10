@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pin Hyprflip to [`v0.3.0-rc.33`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.33)
+  (`5f4d2fbcb0679f901ac9150a97302f9522a25abd`). Ported Hyprflip to Hyprland
+  0.57.2. Hyprflip 0.3.0-rc.23 or later still counts as current.
 - Replace the legacy `examples/hyprland.conf` snippet with
   `examples/hyprland.lua` for Hyprland 0.57.2's Lua configuration, and update
   the standalone installer hint and test fixtures accordingly.

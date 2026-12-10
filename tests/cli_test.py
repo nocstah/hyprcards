@@ -138,6 +138,7 @@ class StandaloneInstallerTest(unittest.TestCase):
             self.assertTrue((data_dir / 'shell.qml').is_file())
             self.assertTrue((data_dir / 'hyprcards/CardsService.qml').is_file())
             self.assertTrue((data_dir / 'standalone/StandalonePopup.qml').is_file())
+            self.assertTrue((data_dir / 'examples/hyprland.lua').is_file())
             self.assertTrue((data_dir / 'examples/waybar.jsonc').is_file())
             self.assertTrue((data_dir / 'bin/hyprcards').is_file())
             link = bin_dir / 'hyprcards'

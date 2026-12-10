@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Replace the legacy `examples/hyprland.conf` snippet with
+  `examples/hyprland.lua` for Hyprland 0.57.2's Lua configuration, and update
+  the standalone installer hint and test fixtures accordingly.
+- Ignore workspaces without a numeric `id` in `tests/run-native.py` on Hyprland
+  0.57.2.
+
 ## 0.2.0-rc.40 — 2026-12-03
 
 - Pin Hyprflip to [`v0.3.0-rc.32`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.32)

@@ -124,7 +124,7 @@ def main(argv=None):
             print(f'Warning: missing runtime prerequisite(s) in PATH: {", ".join(missing)}', file=sys.stderr)
         print('\nNext steps for Hyprland:')
         print('  1. Ensure ~/.local/bin is in your PATH.')
-        print('  2. Add `exec-once = hyprcards daemon` and keybinds from examples/hyprland.conf.')
+        print('  2. Add the startup hook and keybinds from examples/hyprland.lua to ~/.config/hypr/hyprland.lua.')
         print('  3. Optional: add the Waybar snippet from examples/waybar.jsonc.')
         print('  4. Optional: customize theme/placement in ~/.config/hyprcards/config.json (see examples/config.json).')
         print('  5. Run `hyprcards open cards` to launch and install/connect to Hyprflip.')

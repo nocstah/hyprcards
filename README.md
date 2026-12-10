@@ -248,7 +248,7 @@ hyprcards status
 hyprcards waybar             # Waybar return-type:json output
 ```
 
-Ready-to-paste snippets are included in [examples/hyprland.conf](examples/hyprland.conf),
+Ready-to-paste snippets are included in [examples/hyprland.lua](examples/hyprland.lua),
 [examples/waybar.jsonc](examples/waybar.jsonc), and [examples/config.json](examples/config.json).
 Customize theme (`"auto"`, `"dark"`, `"light"`), accent (`"hyprland"` or `#RRGGBB`),
 popup position (`"top-right"`, `"top-center"`, `"center"`, etc.), font, scale,

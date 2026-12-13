@@ -14,6 +14,8 @@ Scope {
     property string desktopName: "Hyprland"
     property bool canInstallPackages: false
     property var packageInstaller: null
+    // Optional override for tests or host adapters when a failure cannot reopen the panel.
+    property var errorNotifier: null
     property string missingNoticeText: canInstallPackages
         ? "Hyprflip is not installed. Install it here; if build tools are missing, " + appName + " opens a terminal to install them."
         : "Hyprflip is not installed. Install it here; if build tools are missing, " + appName + " lists the packages to install."
@@ -70,6 +72,11 @@ Scope {
     property bool returnToPanel: false
     property bool preserveContext: false
     property bool returning: false
+    // An operation error awaiting the post-op snapshot: shown in the panel if
+    // it can safely reopen, or delivered as a desktop notification otherwise.
+    property string pendingErrorNotice: ""
+    property var pendingNotifications: []
+    property int notifyTimeout: 5000
     // The panel came back by itself after an edit, rather than being opened.
     property bool resumed: false
     // The last snapshot text, so an unchanged refresh leaves the rows (and focus) alone.
@@ -122,14 +129,43 @@ Scope {
         return !data.installed_commit || data.installed_commit === hyprflipPin
     }
     function detachOwner(widget) {
-        if (pendingOwner === widget) pendingOwner = null
+        if (pendingOwner === widget) {
+            pendingOwner = null
+            returning = false
+            if (pendingErrorNotice) {
+                const text = pendingErrorNotice
+                pendingErrorNotice = ""
+                notifyError(text)
+            }
+        }
         if (owner === widget) owner = null
+    }
+    function notifyError(message) {
+        const text = String(message || "").trim()
+        if (!text) return
+        if (errorNotifier) {
+            errorNotifier(text)
+            return
+        }
+        if (pendingNotifications.length >= 4) return
+        pendingNotifications = pendingNotifications.concat([text])
+        if (!notifyProcess.running) dispatchNotification()
+    }
+    function dispatchNotification() {
+        if (notifyProcess.running || pendingNotifications.length === 0) return
+        const text = pendingNotifications[0]
+        pendingNotifications = pendingNotifications.slice(1)
+        notifyProcess.command = ["notify-send", "--app-name=" + root.appName, "--", root.appName, text]
+        notifyProcess.running = true
+        notifyDeadline.restart()
     }
     function prepareOpen(widget) {
         if (owner && owner !== widget) owner.dismiss()
         owner = widget
         if (busy) { requestedPage = "cards"; readTemplates(); widget.reveal(); return }
         pendingOwner = widget
+        returning = false
+        pendingErrorNotice = ""
         resumed = false
         pendingPage = requestedPage
         requestedPage = "cards"
@@ -201,31 +237,32 @@ Scope {
             if (snapshot.animating) settleRefresh.restart()
             return
         }
-        // Keep a failed install's error notice intact across post-install and periodic refreshes.
-        const keepInstallError = installSteps.length > 0 && !installOk && failed && !pendingOwner
+        // Keep a failed install's error notice intact across post-install and periodic refreshes,
+        // and never overwrite an operation error awaiting return/notification.
+        const keepError = (installSteps.length > 0 && !installOk && failed && !pendingOwner) || pendingErrorNotice !== ""
         snapshotText = ""
         if (!raw.trim()) {
             snapshot = {available: false, cards: [], saved: [], capabilities: {}}
             hyprflipState = "missing"
             if (exitCode && stderrText && stderrText.indexOf("No such file or directory") < 0)
                 console.warn("[" + root.logTag + "] snapshot exit " + exitCode + ": " + stderrText.slice(0, 2000))
-            if (!keepInstallError) {
+            if (!keepError) {
                 // Expected on first use, so it is a next step rather than an error.
                 failed = false
                 notice = root.missingNoticeText
             }
-            return revealPending()
+            return revealPending(false)
         }
         try {
             const data = JSON.parse(raw)
             if (data.protocol !== 1) {
                 snapshot = {available: false, cards: [], saved: [], capabilities: {}}
                 hyprflipState = "outdated"
-                if (!keepInstallError) {
+                if (!keepError) {
                     failed = false
                     notice = "This " + root.appName + " needs a newer Hyprflip. Update it here."
                 }
-                return revealPending()
+                return revealPending(false)
             }
             snapshotText = raw
             if (data.animating) settleRefresh.restart()
@@ -239,30 +276,39 @@ Scope {
                 selectedKey = focused ? focused.key : ""
             }
             if (!pendingOwner && page === "edit" && (!currentCard || currentCard.kind !== "container")) page = "cards"
-            if (!data.available && !keepInstallError) { failed = true; notice = data.error || "Hyprflip is not loaded. Install or reinstall it here." }
+            if (!data.available && !keepError) { failed = true; notice = data.error || "Hyprflip is not loaded. Install or reinstall it here." }
+            return revealPending(Boolean(data.context))
         } catch (error) {
             snapshot = {available: false, cards: [], saved: [], capabilities: {}}
             hyprflipState = "missing"
-            if (!keepInstallError) {
+            if (!keepError) {
                 failed = true
                 notice = "The Hyprflip helper did not answer. Reinstall Hyprflip here."
             }
             console.warn("[" + root.logTag + "] " + error)
         }
-        revealPending()
+        revealPending(false)
     }
-    function revealPending() {
+    function revealPending(snapshotOk) {
         if (pendingOwner) {
             const widget = pendingOwner
+            const fallbackError = pendingErrorNotice
             pendingOwner = null
+            pendingErrorNotice = ""
             resumed = returning
             if (returning) {
                 returning = false
                 const expected = operation && operation.target
                 const target = expected ? (snapshot.cards || []).find(c => c.id === expected.id && c.kind === expected.kind) : null
                 const anchor = context ? context.anchor : null
-                const allowed = anchor === null || (target && target.faces.some(f => f.panes.some(p => p.address === anchor))) || (operation && anchor === operation.context.anchor)
-                if (!allowed) return
+                const sameWorkspace = !!(snapshotOk && context && operation && operation.context && context.workspace === operation.context.workspace)
+                const allowed = sameWorkspace && (anchor === null
+                    || (target && target.faces.some(f => f.panes.some(p => p.address === anchor)))
+                    || (operation && anchor === operation.context.anchor))
+                if (!allowed) {
+                    if (fallbackError) notifyError(fallbackError)
+                    return
+                }
             }
             page = !snapshot.available ? "cards"
                 : ["settings", "motion", "shortcuts"].indexOf(pendingPage) >= 0 ? pendingPage
@@ -276,6 +322,8 @@ Scope {
         if (busy || refreshing || !snapshot.available || !context) return
         const request = Object.assign({protocol: 1, action: action, context: context}, extra || {})
         operation = request
+        root.returning = false
+        pendingErrorNotice = ""
         resumed = false
         completed = false
         cancelled = false
@@ -357,6 +405,8 @@ Scope {
     function dismiss() {
         if (question) cancel()
         pendingOwner = null
+        returning = false
+        pendingErrorNotice = ""
         returnToPanel = false
         if (owner) owner.dismiss()
     }
@@ -444,9 +494,11 @@ Scope {
                 root.snapshotTimedOut = false
                 console.warn("[" + root.logTag + "] snapshot timed out")
                 if (root.pendingOwner) {
-                    root.failed = true
-                    root.notice = "The Hyprflip helper did not answer in time. Try again."
-                    root.revealPending()
+                    if (!root.returning) {
+                        root.failed = true
+                        root.notice = "The Hyprflip helper did not answer in time. Try again."
+                    }
+                    root.revealPending(false)
                 }
                 return
             }
@@ -475,12 +527,18 @@ Scope {
             }
             root.question = null
             root.opening = null
-            // Returning must not steal focus after the user navigates away.
-            const sameWorkspace = root.context && Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id === root.context.workspace
-            if (root.returnToPanel && sameWorkspace && root.owner) {
+            // Returning checks the fresh snapshot's workspace and focus in revealPending so
+            // it never relies on stale Quickshell workspace state or steals focus elsewhere.
+            // If a failed operation cannot reopen the panel, notify on the desktop instead.
+            const errorNotice = root.failed && root.notice ? root.notice : ""
+            const panelOpen = !!(root.owner && root.owner.opened)
+            if (root.returnToPanel && root.owner && !panelOpen) {
                 root.pendingOwner = root.owner
                 root.pendingPage = root.page
                 root.returning = true
+                root.pendingErrorNotice = errorNotice
+            } else if (errorNotice && !panelOpen) {
+                root.notifyError(errorNotice)
             }
             Qt.callLater(function() { root.refresh(false) })
         }
@@ -522,6 +580,7 @@ Scope {
                     Qt.callLater(function() { root.readTemplates(); root.refresh(false) })
                     return
                 }
+                if (!root.owner || !root.owner.opened) root.notifyError(root.notice)
             }
             if (root.owner && root.owner.opened) Qt.callLater(root.readTemplates)
         }
@@ -549,6 +608,18 @@ Scope {
         id: accentDeadline
         interval: root.accentTimeout
         onTriggered: if (accentProcess.running) accentProcess.signal(15)
+    }
+    Process {
+        id: notifyProcess
+        onExited: {
+            notifyDeadline.stop()
+            if (root.pendingNotifications.length > 0) Qt.callLater(root.dispatchNotification)
+        }
+    }
+    Timer {
+        id: notifyDeadline
+        interval: root.notifyTimeout
+        onTriggered: if (notifyProcess.running) notifyProcess.signal(15)
     }
     Timer {
         id: cancelTimer

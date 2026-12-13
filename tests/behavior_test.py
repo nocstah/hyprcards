@@ -40,9 +40,37 @@ if sys.argv[1:2] == ['snapshot']:
         data['cards'] = []
         print(json.dumps(data))
         sys.exit(0)
+    if mode == 'open-error-same':
+        data = json.loads(open(os.environ['OMACARDS_FIXTURE']).read())
+        data['context']['workspace'] = 2
+        data['context']['anchor'] = '0xaaa'
+        print(json.dumps(data))
+        sys.exit(0)
+    if mode == 'open-error-other-ws':
+        data = json.loads(open(os.environ['OMACARDS_FIXTURE']).read())
+        data['context']['workspace'] = 3
+        data['context']['anchor'] = '0xccc'
+        print(json.dumps(data))
+        sys.exit(0)
+    if mode == 'open-error-other-anchor':
+        data = json.loads(open(os.environ['OMACARDS_FIXTURE']).read())
+        data['context']['workspace'] = 2
+        data['context']['anchor'] = '0xbbb'
+        print(json.dumps(data))
+        sys.exit(0)
+    if mode == 'open-error-snap-hang':
+        time.sleep(10)
+        sys.exit(0)
     print(open(os.environ['OMACARDS_FIXTURE']).read().strip())
 elif sys.argv[1:3] == ['run', '--request']:
     open(os.environ['OMACARDS_TEST_BACKEND_LOG'], 'a').write(sys.argv[3] + '\\n')
+    if mode.startswith('open-error-'):
+        print(json.dumps({'type': 'handoff', 'id': 1}), flush=True)
+        sys.stdin.readline()
+        msg = ('Still waiting for Telegram. Apps were left open.' if mode == 'open-error-other-anchor'
+               else 'Cards open on a normal dwindle workspace. Switch this workspace back to dwindle, then try again.')
+        print(json.dumps({'type': 'error', 'message': msg}), flush=True)
+        sys.exit(1)
     print(json.dumps({'type': 'done', 'message': ''}), flush=True)
 elif sys.argv[1:2] == ['accent-color']:
     sys.exit(0)
@@ -77,6 +105,7 @@ ShellRoot {
     property int keyCatcherMoves: 0
     property int keyFieldEdits: 0
     property var replies: []
+    property var notifications: []
 
     function check(cond, msg) {
         if (!cond) {
@@ -123,7 +152,11 @@ ShellRoot {
         }
     }
 
-    Cards.Service { id: service; snapshotTimeout: 400 }
+    Cards.Service {
+        id: service
+        snapshotTimeout: 400
+        errorNotifier: function(msg) { harness.notifications = harness.notifications.concat([msg]) }
+    }
     Cards.OmarchyTheme { id: omarchyTheme }
     Cards.OmarchyKit { id: omarchyKit }
 
@@ -418,6 +451,79 @@ ShellRoot {
                 function() {
                     if (service.refreshing) return false
                     harness.check(service.page === "cards", "Edit page should return to cards when card disappears, got " + service.page)
+                    // Step E: Failed card open on same workspace & anchor reopens panel (even with Hyprland.focusedWorkspace null) and skips fallback notification
+                    harness.notifications = []
+                    harness._waitedReturn = false
+                    harness.setMode("open-error-same")
+                    service.snapshot = JSON.parse(JSON.stringify(harness.original))
+                    service.context = {workspace: 2, anchor: "0xaaa"}
+                    service.owner = fakeOwner
+                    fakeOwner.opened = true
+                    service.run("open", {name: "Comms", recipe_token: "tok"})
+                    return true
+                },
+                function() {
+                    if (service.busy || service.refreshing) return false
+                    if (!harness._waitedReturn) { harness._waitedReturn = true; return false }
+                    if (service.refreshing) return false
+                    harness.check(fakeOwner.opened === true, "Failed open on same workspace/anchor should reopen panel")
+                    harness.check(service.failed === true && service.notice.indexOf("dwindle") >= 0, "Failed open notice=" + service.notice)
+                    harness.check(harness.notifications.length === 0, "Reopened panel should not also send desktop notification: " + JSON.stringify(harness.notifications))
+                    // Step F: Failed card open after switching workspace does not reopen panel, and sends fallback desktop notification
+                    harness.notifications = []
+                    harness._waitedReturn = false
+                    harness.setMode("open-error-other-ws")
+                    service.snapshot = JSON.parse(JSON.stringify(harness.original))
+                    service.context = {workspace: 2, anchor: "0xaaa"}
+                    service.owner = fakeOwner
+                    fakeOwner.opened = true
+                    service.run("open", {name: "Comms", recipe_token: "tok"})
+                    return true
+                },
+                function() {
+                    if (service.busy || service.refreshing) return false
+                    if (!harness._waitedReturn) { harness._waitedReturn = true; return false }
+                    if (service.refreshing) return false
+                    harness.check(fakeOwner.opened === false, "Failed open on different workspace must not reopen panel")
+                    harness.check(harness.notifications.length === 1 && harness.notifications[0].indexOf("dwindle") >= 0,
+                                  "Failed open on different workspace should send fallback notification: " + JSON.stringify(harness.notifications))
+                    // Step G: Failed card open after focus moved to another window on same workspace does not steal focus, and notifies
+                    harness.notifications = []
+                    harness._waitedReturn = false
+                    harness.setMode("open-error-other-anchor")
+                    service.snapshot = JSON.parse(JSON.stringify(harness.original))
+                    service.context = {workspace: 2, anchor: "0xaaa"}
+                    service.owner = fakeOwner
+                    fakeOwner.opened = true
+                    service.run("open", {name: "Comms", recipe_token: "tok"})
+                    return true
+                },
+                function() {
+                    if (service.busy || service.refreshing) return false
+                    if (!harness._waitedReturn) { harness._waitedReturn = true; return false }
+                    if (service.refreshing) return false
+                    harness.check(fakeOwner.opened === false, "Failed open with changed focus must not steal focus by reopening")
+                    harness.check(harness.notifications.length === 1 && harness.notifications[0].indexOf("Telegram") >= 0,
+                                  "Failed open with changed focus should send fallback notification: " + JSON.stringify(harness.notifications))
+                    // Step H: Failed card open whose follow-up snapshot times out keeps real error and notifies instead of reopening blindly
+                    harness.notifications = []
+                    harness._waitedReturn = false
+                    harness.setMode("open-error-snap-hang")
+                    service.snapshot = JSON.parse(JSON.stringify(harness.original))
+                    service.context = {workspace: 2, anchor: "0xaaa"}
+                    service.owner = fakeOwner
+                    fakeOwner.opened = true
+                    service.run("open", {name: "Comms", recipe_token: "tok"})
+                    return true
+                },
+                function() {
+                    if (service.busy || service.refreshing) return false
+                    if (!harness._waitedReturn) { harness._waitedReturn = true; return false }
+                    if (service.refreshing) return false
+                    harness.check(fakeOwner.opened === false, "Failed open with timed-out snapshot must not reopen blindly")
+                    harness.check(service.notice.indexOf("dwindle") >= 0, "Timed-out post-op snapshot clobbered operation error: " + service.notice)
+                    harness.check(harness.notifications.length === 1 && harness.notifications[0].indexOf("dwindle") >= 0,
+                                  "Failed open with timed-out snapshot should notify original error: " + JSON.stringify(harness.notifications))
                     return true
                 }
             ]
@@ -425,6 +531,7 @@ ShellRoot {
         }
     }
     property bool _checkedInstallOnce: false
+    property bool _waitedReturn: false
 }
 """
 

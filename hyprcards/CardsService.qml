@@ -26,7 +26,7 @@ Scope {
         || (Quickshell.env("HOME") + "/.local/lib/hyprflip/control.py")
     // The Hyprflip commit Install and Update fetch: the one this Hyprcards
     // version is built and tested against. Keep it equal to the pin in README.md.
-    readonly property string hyprflipPin: "f709d0481aa2338cffb9bccb8ebe757bd774579b"
+    readonly property string hyprflipPin: "470fde5939dad439ea49a566adae707960becf6b"
     // The oldest Hyprflip release this panel works with. An install recording
     // this release or a later one is current, so Hyprflip-only releases need no
     // Hyprcards change. Raise it only when the panel needs newer backend behavior.

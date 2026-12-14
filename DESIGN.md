@@ -237,8 +237,8 @@ button.
 On/off preferences (Accent ring, Card keys beside a card) use the host
 [Ui.Toggle](/usr/share/omarchy/shell/Ui/Toggle.qml) with popup text as its
 foreground, and report themselves as a checked or unchecked checkbox. A choice
-among two to five short values (card appearance, app spacing, fullscreen
-divider, speed, and a face's Beside/Stacked layout) uses the host
+among two to five short values (app spacing, fullscreen divider, speed, and a
+face's Beside/Stacked layout) uses the host
 [Ui.ButtonGroup](/usr/share/omarchy/shell/Ui/ButtonGroup.qml): one Tab stop,
 Left/Right or h/l to choose, Enter or Space to apply. Its accessible name is
 its heading plus the selected value. The selected value's explanation sits

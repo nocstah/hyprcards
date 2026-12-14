@@ -52,7 +52,7 @@ Scope {
     // Preference saves change no window or focus, so the panel stays open with
     // its page in place while the helper writes them. Card operations hand off
     // focus: the panel closes and comes back when they finish.
-    readonly property var quietActions: ["transition", "duration", "appearance", "spacing", "accent", "nearby", "divider", "shortcut", "navigation"]
+    readonly property var quietActions: ["transition", "duration", "spacing", "accent", "nearby", "divider", "shortcut", "navigation"]
     property bool quiet: false
     property var snapshot: ({available: false, cards: [], saved: [], capabilities: {}})
     property var context: null

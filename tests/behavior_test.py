@@ -374,16 +374,18 @@ ShellRoot {
             service.page = "shortcuts"
             harness.check(!sc.visible, "ShortcutsContent must hide when Hyprflip is unavailable")
 
-            // 11. No-op preference click does not spawn backend
+            // 11. Card appearance is disabled and no-op preference click does not spawn backend
             harness.clearLog()
             harness.setMode("fixture")
             service.snapshot = JSON.parse(JSON.stringify(harness.original))
             service.context = service.snapshot.context
             service.page = "settings"
             const appGroup = harness.findBy(content, i => i.accessibleName && i.accessibleName.indexOf("Card appearance") === 0)
-            harness.check(!!appGroup, "appearanceGroup found")
-            appGroup.changed("classic") // already "classic"
-            harness.check(!service.busy, "Clicking already-selected appearance should not spawn helper")
+            harness.check(!appGroup, "Card appearance should be hidden while disabled")
+            const spacingGroup = harness.findBy(content, i => i.accessibleName && i.accessibleName.indexOf("App spacing") === 0)
+            harness.check(!!spacingGroup, "spacingGroup found")
+            spacingGroup.changed("12") // already "12" (Compact)
+            harness.check(!service.busy, "Clicking already-selected spacing should not spawn helper")
 
             // Async process tests:
             let started = false

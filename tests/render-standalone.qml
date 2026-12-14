@@ -67,7 +67,6 @@ ShellRoot {
                 [() => content.moveFocus(1, 0), "accessibleName:Close"],
                 [() => content.moveFocus(0, 1), "title:Motion"],
                 [() => content.moveFocus(0, 1), "title:Keyboard shortcuts"],
-                [() => content.moveFocus(0, 1), "accessibleName:Card appearance, Classic tabs selected"],
                 [() => content.moveFocus(0, 1), "accessibleName:App spacing, Compact selected"],
                 [() => { content.focusables().find(i => content.focusKey(i) === "accessibleName:Back").forceActiveFocus(); content.moveTab(-1) },
                  "label:Move whole cards with Hyprland’s keys"]

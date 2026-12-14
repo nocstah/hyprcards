@@ -939,41 +939,9 @@ FocusScope {
                         pointerGate: gate
                         onActivated: root.service.page = "shortcuts"
                     }
-                    PanelSeparator { theme: root.theme; Layout.fillWidth: true; Layout.topMargin: root.theme.space(4) }
+                    PanelSeparator { theme: root.theme; Layout.fillWidth: true; Layout.topMargin: root.theme.space(4); visible: root.caps.spacing === true || root.caps.divider === true }
 
-                    SectionHeader { theme: root.theme; text: "Card appearance"; foreground: root.theme.popupText; Layout.fillWidth: true }
-                    Label {
-                        theme: root.theme
-                        visible: !root.caps.appearance
-                        text: "Update Hyprflip to choose the card appearance."
-                        Layout.fillWidth: true
-                    }
-                    OptionGroup {
-                        theme: root.theme
-                        kit: root.kit
-                        id: appearanceGroup
-                        readonly property string accessibleName: root.groupName("Card appearance", options, value)
-                        options: [
-                            {value: "classic", label: "Classic tabs", detail: "Tab bars above tiled cards. Floating multi-app cards keep their window borders."},
-                            {value: "frame", label: "Card frame", detail: "A shared outline and a small Flip control · Experimental"}
-                        ]
-                        value: root.snapshotData.appearance || ""
-                        enabled: root.caps.appearance === true
-                        opacity: enabled ? 1 : 0.45
-                        Accessible.role: Accessible.Grouping
-                        Accessible.name: accessibleName
-                        Accessible.description: "Left and right choose, Enter applies"
-                        onChanged: value => { if (value !== appearanceGroup.value) root.service.run("appearance", {style: value}) }
-                    }
-                    Label {
-                        theme: root.theme
-                        text: (appearanceGroup.options.find(o => o.value === appearanceGroup.value) || {detail: ""}).detail
-                        visible: text.length > 0
-                        Layout.fillWidth: true
-                        font.pixelSize: root.theme.fontBodySmall
-                    }
-
-                    SectionHeader { theme: root.theme; text: "App spacing"; visible: root.caps.spacing === true; foreground: root.theme.popupText; Layout.fillWidth: true; Layout.topMargin: root.theme.space(4) }
+                    SectionHeader { theme: root.theme; text: "App spacing"; visible: root.caps.spacing === true; foreground: root.theme.popupText; Layout.fillWidth: true }
                     OptionGroup {
                         theme: root.theme
                         kit: root.kit

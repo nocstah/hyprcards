@@ -83,11 +83,10 @@ each app controls its own documents, browser tabs and login state.
   all of its apps together.
 - **Card fullscreen:** fill the screen with every app of a dwindle or floating
   card. Apps are not told they are fullscreen, so browsers keep their toolbars.
-- **Settings:** Classic tabs or an experimental card frame, Desktop or Compact
-  spacing, an optional accent ring in your theme's color, whether card keys
-  also work from a window beside a card, whether movement keys move whole cards,
-  motion, and editable keyboard shortcuts with conflict checks and per-action
-  defaults.
+- **Settings:** Desktop or Compact spacing, an optional accent ring in your
+  theme's color, whether card keys also work from a window beside a card,
+  whether movement keys move whole cards, motion, and editable keyboard
+  shortcuts with conflict checks and per-action defaults.
 - **Motion:** seven transitions, individual previews, speed presets and exact
   duration. Dissolve and Portal are experimental. Settings apply to all cards.
 - **Keyboard:** arrows or h/j/k/l move between controls, Tab reaches every
@@ -98,12 +97,11 @@ each app controls its own documents, browser tabs and login state.
 Hyprcards runs in Quickshell. It does not replace the compositor plugin,
 maintain a second card database, or start a background Python daemon.
 
-## Appearance, spacing and dragging
+## Spacing, accent ring and dragging
 
-With the pinned Hyprflip core and helper below, Settings offers **Classic tabs**
-or **Card frame** (experimental), plus **Desktop** or **Compact** app spacing
-(12 logical pixels) between apps. Choices apply to existing cards and survive
-configuration reloads and restarts.
+With the pinned Hyprflip core and helper below, Settings offers **Desktop** or
+**Compact** app spacing (12 logical pixels) between apps. Choices apply to
+existing cards and survive configuration reloads and restarts.
 
 Turn on **Accent ring** to draw a ring in your theme's accent color around every
 card, so you can tell card windows from ordinary ones at a glance. The ring
@@ -339,11 +337,11 @@ hyprcards status
 omarchy-shell omacards status
 ```
 
-Motion, appearance, spacing, accent ring and fullscreen divider preferences are
-stored with Hyprflip, in `$XDG_STATE_HOME/hyprflip` (normally
-`~/.local/state/hyprflip`), alongside the existing saved-card library. Removing
-or disabling Hyprcards / OmaCards leaves your apps, saved cards, shortcuts and
-Hyprflip components intact:
+Motion, spacing, accent ring and fullscreen divider preferences are stored with
+Hyprflip, in `$XDG_STATE_HOME/hyprflip` (normally `~/.local/state/hyprflip`),
+alongside the existing saved-card library. Removing or disabling Hyprcards /
+OmaCards leaves your apps, saved cards, shortcuts and Hyprflip components
+intact:
 
 ```sh
 # Standalone

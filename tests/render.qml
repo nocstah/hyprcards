@@ -288,10 +288,8 @@ ShellRoot {
                 [() => content.moveFocus(1, 0), "accessibleName:Close"],
                 [() => content.moveFocus(0, 1), "title:Motion"],
                 [() => content.moveFocus(0, 1), "title:Keyboard shortcuts"],
-                [() => content.moveFocus(0, 1), "accessibleName:Card appearance, Classic tabs selected"],
                 [() => content.moveFocus(0, 1), "accessibleName:App spacing, Compact selected"],
-                [() => content.moveFocus(0, -1), "accessibleName:Card appearance, Classic tabs selected"],
-                [() => content.moveTab(-1), "title:Keyboard shortcuts"],
+                [() => content.moveFocus(0, -1), "title:Keyboard shortcuts"],
                 [() => { harness.focusOn("accessibleName:Back"); content.moveTab(-1) }, "label:Move whole cards with Omarchy’s keys"],
                 [() => content.moveTab(1), "accessibleName:Back"]])
             // Said only when what runs is not what was installed, naming what differs.

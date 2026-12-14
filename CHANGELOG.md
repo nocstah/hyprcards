@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Pin Hyprflip to [`v0.3.0-rc.33`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.33)
+  (`f709d0481aa2338cffb9bccb8ebe757bd774579b`). Add stage_cover hidden card
+  assembly, fast socket IPC, and unattended control pass-through. Hyprflip
+  0.3.0-rc.23 or later still counts as current.
+
 ## 0.2.0-rc.41 — 2026-12-10
 
 - Pin Hyprflip to [`v0.3.0-rc.33`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.33)

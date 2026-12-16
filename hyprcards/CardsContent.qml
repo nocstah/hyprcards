@@ -115,7 +115,29 @@ FocusScope {
         return index < savedRows.length ? savedRepeater.itemAt(index) : templateRepeater.itemAt(index - savedRows.length)
     }
     readonly property bool hasFrontApp: !!(service && service.context && service.context.anchor)
-    readonly property string frontAppName: hasFrontApp ? (service.context.anchor_label || "Selected app") : ""
+    readonly property string frontAppName: {
+        if (!hasFrontApp) return ""
+        const lbl = service.context.anchor_label || "Selected app"
+        const ttl = service.context.anchor_title || ""
+        if (ttl && ttl !== lbl) return ttl.startsWith(lbl) ? ttl : (lbl + " · " + ttl)
+        return lbl
+    }
+    function paneSummaryLabel(pane, c) {
+        if (!pane) return ""
+        const lbl = pane.label || ""
+        const ttl = pane.title || ""
+        if (!ttl || ttl === lbl) return lbl
+        let dup = false
+        if (c && Array.isArray(c.faces)) {
+            let count = 0
+            for (const f of c.faces)
+                for (const p of (f.panes || []))
+                    if (p.label === lbl) count++
+            dup = count > 1
+        }
+        if (dup || lbl === "Herdr") return ttl
+        return lbl
+    }
     readonly property string progressTitle: !service ? ""
         : service.installing ? "Installing Hyprflip…"
         : service.cancelled ? "Cancelling…"
@@ -575,7 +597,7 @@ FocusScope {
                                     required property int index
                                     width: choiceList.width
                                     title: modelData.label
-                                    detail: modelData.detail || ""
+                                    detail: [modelData.title && modelData.title !== modelData.label ? modelData.title : "", modelData.detail || ""].filter(Boolean).join(" · ")
                                     selected: choices.activeFocus && root.choiceCursor === index
                                     pointerGate: gate
                                     onActiveFocusChanged: if (activeFocus) root.choiceCursor = index
@@ -627,7 +649,7 @@ FocusScope {
                                 Layout.fillWidth: true
                                 spacing: root.theme.space(6)
                                 Label { theme: root.theme; text: root.faceName(modelData.index); Layout.minimumWidth: root.theme.space(48); Layout.maximumWidth: root.theme.space(120); font.bold: !!root.card && root.card.active === modelData.index && !root.card.covered }
-                                Label { theme: root.theme; text: modelData.panes.map(p => p.label).join(" · "); Layout.fillWidth: true }
+                                Label { theme: root.theme; text: modelData.panes.map(p => root.paneSummaryLabel(p, root.card)).join(" · "); Layout.fillWidth: true }
                                 Label { theme: root.theme; text: "Showing"; visible: root.faceShown(modelData.index); color: root.theme.accent; font.pixelSize: root.theme.fontBodySmall }
                             }
                         }
@@ -858,13 +880,27 @@ FocusScope {
                                     : "Select the app you want on the front, then reopen Cards to choose an app for the back."
                             Layout.fillWidth: true
                         }
-                        Action {
-                            theme: root.theme
-                            kit: root.kit
-                            id: chooseBack
-                            text: "Choose app for back…"
-                            visible: root.hasFrontApp && !!root.caps.containers
-                            onClicked: root.service.run("create")
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: root.theme.space(6)
+                            visible: !!root.caps.containers && (root.hasFrontApp || !!root.caps.picker)
+                            Action {
+                                theme: root.theme
+                                kit: root.kit
+                                id: chooseBack
+                                text: "Choose app for back…"
+                                visible: root.hasFrontApp && !!root.caps.containers
+                                onClicked: root.service.run("create")
+                            }
+                            Action {
+                                theme: root.theme
+                                kit: root.kit
+                                id: pickOnScreen
+                                text: "Pick on screen…"
+                                visible: !!root.caps.picker
+                                tooltipText: "Click windows directly on screen to build a card (Shift+F7)"
+                                onClicked: root.service.run("pick")
+                            }
                         }
                         Label {
                             theme: root.theme
@@ -1210,6 +1246,15 @@ FocusScope {
                                     accessibleName: face.full ? root.faceName(face.modelData.index) + " is full" : "Add an app to " + root.faceName(face.modelData.index)
                                     enabled: !face.full
                                     onClicked: root.edit("add", face.modelData.index, null)
+                                }
+                                Action {
+                                    theme: root.theme
+                                    kit: root.kit
+                                    text: "Pick on screen…"
+                                    accessibleName: "Pick windows on screen to add to " + root.faceName(face.modelData.index)
+                                    visible: !!root.caps.picker && !face.full
+                                    tooltipText: "Click windows on screen to add to this face"
+                                    onClicked: root.service.cardAction("pick", {face: face.modelData.index})
                                 }
                                 OptionGroup {
                                     theme: root.theme

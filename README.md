@@ -131,12 +131,12 @@ Updating the panel alone does not update the compositor library.
 ## Requirements
 
 This is the **0.2.0-rc.41 preview**. It needs **Hyprflip 0.3.0-rc.23 or later**
-and was tested with Hyprflip 0.3.0-rc.33.
+and was tested with Hyprflip 0.3.0-rc.34.
 
 - **Standalone Hyprland:** Hyprland (dwindle layout) + Quickshell (0.3+) + Python 3.
 - **Omarchy (OmaCards plugin):** Omarchy 4's stock Quickshell bar; tested with 4.0.4.
 - Hyprflip 0.3.0-rc.23 or later; the panel installs the tested commit
-  **`470fde5939dad439ea49a566adae707960becf6b`**,
+  **`b99112394f8faa447f68dd4e19bed30eccf60d18`**,
   including its JSON helper (protocol 1), Python 3 and GLib.
 
 ### Install Hyprflip from the panel
@@ -174,7 +174,7 @@ when that commit is the one below. The manual steps below remain available.
 ### Install the pinned Hyprflip dependency by hand
 
 This Hyprcards revision was tested with Hyprflip commit
-[`470fde5939dad439ea49a566adae707960becf6b`](https://github.com/nocstah/hyprflip/tree/470fde5939dad439ea49a566adae707960becf6b).
+[`b99112394f8faa447f68dd4e19bed30eccf60d18`](https://github.com/nocstah/hyprflip/tree/b99112394f8faa447f68dd4e19bed30eccf60d18).
 Use this exact revision for both the compositor components and the helper that
 Hyprcards executes.
 
@@ -182,14 +182,14 @@ Create a separate checkout and verify its revision:
 
 ```sh
 git clone --no-checkout https://github.com/nocstah/hyprflip.git hyprflip-cards &&
-git -C hyprflip-cards checkout --detach 470fde5939dad439ea49a566adae707960becf6b &&
-test "$(git -C hyprflip-cards rev-parse HEAD)" = 470fde5939dad439ea49a566adae707960becf6b
+git -C hyprflip-cards checkout --detach b99112394f8faa447f68dd4e19bed30eccf60d18 &&
+test "$(git -C hyprflip-cards rev-parse HEAD)" = b99112394f8faa447f68dd4e19bed30eccf60d18
 ```
 
 For a first installation on **dwindle**, run the block below from the directory
 containing `hyprflip-cards`. It verifies the revision, builds and installs the
 core, then installs the shared helper. Dependencies and alternative installation
-methods are in [the installation guide at that same commit](https://github.com/nocstah/hyprflip/blob/470fde5939dad439ea49a566adae707960becf6b/docs/INSTALL.md).
+methods are in [the installation guide at that same commit](https://github.com/nocstah/hyprflip/blob/b99112394f8faa447f68dd4e19bed30eccf60d18/docs/INSTALL.md).
 
 Open cards stay open through an update. Cards left from the retired hy3
 provider need ungrouping first; the guide explains how.
@@ -199,7 +199,7 @@ Installing Hyprcards itself does not replace compositor libraries.
 (
   set -eu
   cd hyprflip-cards
-  test "$(git rev-parse HEAD)" = 470fde5939dad439ea49a566adae707960becf6b
+  test "$(git rev-parse HEAD)" = b99112394f8faa447f68dd4e19bed30eccf60d18
   test -z "$(git status --porcelain --untracked-files=all)"
   make test
   python3 scripts/install.py --dry-run
@@ -356,7 +356,7 @@ No compositor restart is needed for this QML interface.
 
 ## Development and checks
 
-See [the protocol](https://github.com/nocstah/hyprflip/blob/470fde5939dad439ea49a566adae707960becf6b/docs/PANEL_API.md).
+See [the protocol](https://github.com/nocstah/hyprflip/blob/b99112394f8faa447f68dd4e19bed30eccf60d18/docs/PANEL_API.md).
 The workflow backend belongs to Hyprflip; do not copy it into this project.
 
 For local Omarchy development, pass the absolute path to this Git checkout to

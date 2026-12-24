@@ -201,7 +201,7 @@ ShellRoot {
                     service.failed = true
                     service.notice = "Check prerequisites failed."
                     service.installSteps = [
-                        {event: "step", id: "download", title: "Download the pinned Hyprflip release", status: "ok", detail: "Hyprflip v0.3.0-rc.33"},
+                        {event: "step", id: "download", title: "Download the pinned Hyprflip release", status: "ok", detail: "Hyprflip v0.3.0-rc.34"},
                         {event: "step", id: "check", title: "Check prerequisites", status: "failed", detail: "Missing cmake, ninja", fix: "sudo pacman -S --needed cmake ninja"}
                     ]
                     service.missingPackages = service.packagesFrom(service.installSteps[1].fix)

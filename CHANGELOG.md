@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pin Hyprflip to [`v0.3.0-rc.34`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.34)
+  (`b99112394f8faa447f68dd4e19bed30eccf60d18`). Glass and browsers stay steady
+  through every transition; full hardening, security, bug-fix, and efficiency
+  pass across the core plugin, helper scripts, and Lua modules. Hyprflip
+  0.3.0-rc.23 or later still counts as current.
 - Pin Hyprflip to [`v0.3.0-rc.33`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.33)
   (`470fde5939dad439ea49a566adae707960becf6b`). Disable experimental card_frame
   header. Hyprflip 0.3.0-rc.23 or later still counts as current.

@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Pin Hyprflip to [`v0.3.0-rc.34`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.34)
+  (`9e79b333c5d96cef925dbbe08f10a60288fae631`). Offer screen-top still drop
+  band and per-card gap overrides for native Hyprflip cards. Hyprflip
+  0.3.0-rc.23 or later still counts as current.
+- Pin Hyprflip to [`v0.3.0-rc.34`](https://github.com/nocstah/hyprflip/releases/tag/v0.3.0-rc.34)
   (`b99112394f8faa447f68dd4e19bed30eccf60d18`). Glass and browsers stay steady
   through every transition; full hardening, security, bug-fix, and efficiency
   pass across the core plugin, helper scripts, and Lua modules. Hyprflip

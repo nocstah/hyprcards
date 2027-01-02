@@ -26,11 +26,13 @@ Scope {
         || (Quickshell.env("HOME") + "/.local/lib/hyprflip/control.py")
     // The Hyprflip commit Install and Update fetch: the one this Hyprcards
     // version is built and tested against. Keep it equal to the pin in README.md.
-    readonly property string hyprflipPin: "9e79b333c5d96cef925dbbe08f10a60288fae631"
+    readonly property string hyprflipPin: "e4882d69bdccf9e514c27c0131991af665989b3b"
     // The oldest Hyprflip release this panel works with. An install recording
-    // this release or a later one is current, so Hyprflip-only releases need no
-    // Hyprcards change. Raise it only when the panel needs newer backend behavior.
+    // this release or a later one is compatible; currency also checks the exact
+    // pin or monotonic feature_revision + cover_only_guard capability so two
+    // different builds of the same rc cannot mask missing host protection.
     readonly property string hyprflipMinimum: "0.3.0-rc.23"
+    readonly property int hyprflipFeatureRevision: 2
     property string hyprflipSource: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/hyprcards/hyprflip"
     readonly property string installer: Quickshell.env("HYPRCARDS_INSTALLER")
         || Quickshell.env("OMACARDS_INSTALLER")
@@ -40,6 +42,8 @@ Scope {
     property string hyprflipState: "ready"
     property var installSteps: []
     property bool installOk: false
+    property bool installRescueIncomplete: false
+    property var installWarningCodes: []
     // A new setup also installs the movement shortcuts (install_hyprflip.py's
     // navigation event); the finished notice then says where to turn them off.
     property bool installNavigation: false
@@ -120,12 +124,22 @@ Scope {
         for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
         return 0
     }
-    // Whether a recorded install is good enough. Installs recording a release
-    // compare it with the minimum, so a newer Hyprflip is never offered as an
-    // "update" back to the pin. Older bootstraps recorded only a commit, which
-    // cannot be ordered here, so that must equal the pin. Hand installs record neither.
+    // Separates compatibility from currency: exact pin or verified monotonic
+    // feature_revision + cover_only_guard is current; older builds sharing the
+    // same rc string (0.3.0-rc.34) without those capabilities offer an update,
+    // while strictly newer releases or hand installs are never downgraded.
     function hyprflipCurrent(data) {
-        if (data.installed_release) { const order = compareReleases(data.installed_release, hyprflipMinimum); return order !== null && order >= 0 }
+        if (data.installed_commit && data.installed_commit === hyprflipPin) return true
+        const caps = data.capabilities || {}
+        if (typeof caps.feature_revision === "number" && caps.feature_revision >= hyprflipFeatureRevision && caps.cover_only_guard === true) return true
+        if (data.installed_release) {
+            const minOrder = compareReleases(data.installed_release, hyprflipMinimum)
+            if (minOrder === null || minOrder < 0) return false
+            const rcOrder = compareReleases(data.installed_release, "0.3.0-rc.34")
+            if (rcOrder !== null && rcOrder > 0) return true
+            if (data.installed_commit && data.installed_commit !== hyprflipPin) return false
+            return true
+        }
         return !data.installed_commit || data.installed_commit === hyprflipPin
     }
     function detachOwner(widget) {
@@ -342,6 +356,8 @@ Scope {
         if (busy || refreshing) return
         installSteps = []
         installOk = false
+        installRescueIncomplete = false
+        installWarningCodes = []
         installNavigation = false
         missingPackages = []
         awaitingPackages = false
@@ -364,6 +380,8 @@ Scope {
                 installNavigation = message.enabled === true
             } else if (message.event === "done") {
                 installOk = message.ok === true
+                installRescueIncomplete = message.rescue_complete === false
+                installWarningCodes = Array.isArray(message.warning_codes) ? message.warning_codes : []
             }
         } catch (error) {
             console.warn("[" + root.logTag + "] installer: " + error)
@@ -470,7 +488,9 @@ Scope {
             }
             const failure = root.installSteps.find(s => s.status === "failed")
             root.failed = !ok
-            root.notice = ok ? (root.installNavigation
+            root.notice = ok ? (root.installRescueIncomplete
+                    ? "Hyprflip is installed, but protected-host rescue was incomplete. Press Super+Ctrl+Alt+O on Herdr to finish releasing."
+                    : root.installNavigation
                     ? "Hyprflip is installed. Super+Shift+arrows and Super+Shift+1…0 now move a whole card; turn this off in Settings."
                     : "Hyprflip is installed.")
                 : failure ? failure.title + " failed." : "Installing Hyprflip stopped unexpectedly."
